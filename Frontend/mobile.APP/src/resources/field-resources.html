@@ -1,0 +1,78 @@
+<div class="mobile-page">
+ <div class="mobile-eyebrow">EQUIPMENT &amp; RESOURCES</div>
+ <h1>Gear for the field.<br><span>Where it is needed.</span></h1>
+
+ @if (stats(); as s) {
+  <div class="fr-kpis">
+   <div><strong>{{s.availableUnits}}</strong><small>units available</small></div>
+   <div><strong>{{s.allocatedUnits}}</strong><small>in the field</small></div>
+   <button class="alert" [class.calm]="!s.lowStockItems" (click)="toggleLow()"><strong>{{s.lowStockItems}}</strong><small>low stock</small></button>
+  </div>
+  <div class="fr-util"><span>{{utilisation()}}% of units deployed</span><div class="fr-bar"><i [style.width.%]="utilisation()"></i></div></div>
+ }
+
+ @if (notice()) {<div class="fr-notice" role="status">✓ {{notice()}}</div>}
+ @if (error()) {<div class="fr-error" role="alert">{{error()}} <button (click)="load()">Retry</button></div>}
+
+ <div class="fr-switch" role="tablist">
+  <button role="tab" [class.on]="section() === 'stock'" (click)="section.set('stock')">Inventory</button>
+  <button role="tab" [class.on]="section() === 'allocations'" (click)="section.set('allocations')">In the field ({{active().length}})</button>
+ </div>
+
+ @if (section() === 'stock') {
+  <ion-searchbar placeholder="Search equipment" [(ngModel)]="query" (ionInput)="search()" [debounce]="0" aria-label="Search equipment"></ion-searchbar>
+  <button class="fr-filter" [class.on]="lowOnly" (click)="toggleLow()">{{lowOnly ? '✓ ' : ''}}Low stock only</button>
+  @for (e of items(); track e.id) {
+   <button class="fr-item" (click)="open(e)">
+    <span class="fr-qty" [class.warn]="e.lowStock">{{e.quantity}}</span>
+    <span class="fr-copy"><strong>{{e.name}}</strong><small>{{e.categoryName}} · {{e.location || 'No location'}}</small>
+     <span class="fr-bar thin" [class.low]="e.lowStock"><i [style.width.%]="stockLevel(e)"></i></span></span>
+    <span class="fr-tag {{e.condition}}">{{conditionLabel(e.condition)}}</span>
+   </button>
+  } @empty {@if (!loading()) {<p class="hint center">No equipment found.</p>}}
+  @if (loading() && !items().length) {<p class="hint center">Loading equipment…</p>}
+ } @else {
+  @for (a of active(); track a.id) {
+   <div class="fr-item static">
+    <span class="fr-qty">{{a.quantity}}</span>
+    <span class="fr-copy"><strong>{{a.equipmentName}}</strong><small>{{a.recoveryProjectId ? 'Project #' + a.recoveryProjectId : 'No project'}} · since {{a.allocatedOn | date:'mediumDate'}}</small>@if (a.notes) {<small>{{a.notes}}</small>}</span>
+    <ion-button size="small" fill="outline" (click)="giveBack(a)" [disabled]="saving()">Return</ion-button>
+   </div>
+  } @empty {<p class="hint center">No equipment is currently in the field.</p>}
+ }
+</div>
+
+@if (sheet(); as sheet) {
+ <div class="fr-backdrop" (click)="close()"></div>
+ <div class="fr-sheet" role="dialog" aria-modal="true" aria-label="Equipment details">
+  <div class="fr-grip"></div>
+  @switch (sheet.kind) {
+   @case ('equipment') {
+    <div class="mobile-eyebrow">{{sheet.item.categoryName}}</div><h2>{{sheet.item.name}}</h2>
+    @if (sheet.item.description) {<p class="hint">{{sheet.item.description}}</p>}
+    <dl class="fr-facts"><div><dt>In stock</dt><dd [class.warn]="sheet.item.lowStock">{{sheet.item.quantity}}</dd></div><div><dt>Minimum</dt><dd>{{sheet.item.minimumStock}}</dd></div><div><dt>Condition</dt><dd class="small">{{conditionLabel(sheet.item.condition)}}</dd></div></dl>
+    <p class="hint">📍 {{sheet.item.location || 'No location recorded'}}</p>
+    <ion-button expand="block" (click)="startAllocation(sheet.item)" [disabled]="!sheet.item.quantity || !isAllocatable(sheet.item.condition)">Allocate to a project</ion-button>
+    @if (!isAllocatable(sheet.item.condition)) {<p class="hint center">This equipment needs repair or is out of service.</p>}
+    <ion-button expand="block" fill="outline" (click)="startRestock(sheet.item)">Record a delivery</ion-button>
+   }
+   @case ('allocate') {
+    <div class="mobile-eyebrow">ALLOCATE</div><h2>{{sheet.item.name}}</h2><p class="hint">{{sheet.item.quantity}} unit(s) available.</p>
+    <ion-input label="Quantity" labelPlacement="stacked" type="number" min="1" [(ngModel)]="allocation.quantity"></ion-input>
+    <ion-input label="Recovery project #" labelPlacement="stacked" type="number" min="1" placeholder="45" [(ngModel)]="allocation.recoveryProjectId"></ion-input>
+    <ion-textarea label="Notes" labelPlacement="stacked" placeholder="Where and why" [(ngModel)]="allocation.notes"></ion-textarea>
+    @if (sheetError()) {<p class="fr-error" role="alert">{{sheetError()}}</p>}
+    <ion-button expand="block" (click)="allocate()" [disabled]="saving() || !allocation.quantity">{{saving() ? 'Allocating…' : 'Confirm allocation'}}</ion-button>
+    <ion-button expand="block" fill="clear" (click)="close()">Cancel</ion-button>
+   }
+   @case ('stock') {
+    <div class="mobile-eyebrow">DELIVERY</div><h2>{{sheet.item.name}}</h2><p class="hint">Currently {{sheet.item.quantity}} · after delivery {{sheet.item.quantity + (stock.delta ?? 0)}}</p>
+    <ion-input label="Units received (negative for a loss)" labelPlacement="stacked" type="number" [(ngModel)]="stock.delta"></ion-input>
+    <ion-input label="Reason" labelPlacement="stacked" placeholder="Delivery from the regional warehouse" [(ngModel)]="stock.reason"></ion-input>
+    @if (sheetError()) {<p class="fr-error" role="alert">{{sheetError()}}</p>}
+    <ion-button expand="block" (click)="restock(sheet.item)" [disabled]="saving() || !stock.delta">{{saving() ? 'Saving…' : 'Save'}}</ion-button>
+    <ion-button expand="block" fill="clear" (click)="close()">Cancel</ion-button>
+   }
+  }
+ </div>
+}

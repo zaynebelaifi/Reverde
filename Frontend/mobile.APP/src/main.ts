@@ -6,8 +6,9 @@ import { FormsModule } from '@angular/forms';
 import { Capacitor } from '@capacitor/core';
 import { provideIonicAngular, IonApp, IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonCard, IonCardContent, IonInput, IonFooter } from '@ionic/angular';
 import { GatewayApi, ModuleInfo } from '../../shared/api';
+import { FieldResources } from './resources/field-resources';
 @Component({selector:'app-root',standalone:true,
- imports:[CommonModule,FormsModule,IonApp,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonCard,IonCardContent,IonInput,IonFooter],
+ imports:[CommonModule,FormsModule,IonApp,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonCard,IonCardContent,IonInput,IonFooter,FieldResources],
  templateUrl:'./app.html'})
 class App implements OnInit {
  readonly api=inject(GatewayApi);
@@ -21,5 +22,7 @@ class App implements OnInit {
  }
  save(){this.api.setBase(this.address);}
  inspect(module:ModuleInfo){this.selected.set(module);this.api.probe(module);}
+ /** Modules with a business screen in the field companion. */
+ hasWorkspace(module:ModuleInfo){return module.id==='resource-service';}
 }
 bootstrapApplication(App,{providers:[provideHttpClient(),provideIonicAngular()]}).catch(console.error);
