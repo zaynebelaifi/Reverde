@@ -10,9 +10,10 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI customOpenAPI() {
         return new OpenAPI().info(new Info().title("Reverde | Equipment & Resources").version("1.0.0")
-            .description("Equipment categories, inventory, and project allocations.\n\n"
-                + "Current implementation: service connectivity only. Domain CRUD, persistence, and authentication "
-                + "are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI "
-                + "to call this service through discovery and load balancing."));
+            .description("Equipment categories, inventory, low-stock alerts, and allocations to recovery projects.\n\n"
+                + "Persistence: PostgreSQL `resource_db` (Flyway migrations). Allocations lock the equipment row, "
+                + "reject requests above the available stock with 409, and publish `ResourceAllocated` after commit. "
+                + "Through the gateway, every path is prefixed with `/resources` "
+                + "(e.g. `GET /resources/api/equipment`). Authentication is not enforced yet."));
     }
 }

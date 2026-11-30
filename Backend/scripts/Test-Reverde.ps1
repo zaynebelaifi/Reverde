@@ -17,6 +17,10 @@ $results=foreach($service in $services){
  }
  [pscustomobject]@{Service=$service[1];Status=$(if($passed){'PASS'}else{'FAIL'});Details=$details}
 }
+# Business endpoint check: resource-service inventory through the gateway (PostgreSQL-backed)
+$inventory=$null
+try{$inventory=Invoke-RestMethod "$gateway/resources/api/equipment/stats" -TimeoutSec 5}catch{}
+$results=@($results)+[pscustomobject]@{Service='resource-service /api/equipment/stats';Status=$(if($inventory.equipmentItems -ge 0 -and $null -ne $inventory.equipmentItems){'PASS'}else{'FAIL'});Details=$(if($inventory){"$($inventory.equipmentItems) items, $($inventory.availableUnits) units available"}else{'Inventory not reachable (is resource-db running?)'})}
 $config=Invoke-RestMethod "$gateway/v3/api-docs/swagger-config"
 $results|Format-Table -AutoSize
 if(@($results|Where-Object Status -eq 'FAIL').Count -or @($config.urls).Count -ne 7){exit 1}

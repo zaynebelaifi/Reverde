@@ -1,80 +1,1317 @@
-{
-  "openapi": "3.0.1",
-  "info": {
-    "title": "Reverde | Equipment & Resources",
-    "description": "Equipment categories, inventory, and project allocations.\n\nCurrent implementation: service connectivity only. Domain CRUD, persistence, and authentication are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI to call this service through discovery and load balancing.",
-    "version": "1.0.0"
-  },
-  "servers": [
-    {
-      "description": "Public gateway route",
-      "url": "/resources"
-    }
-  ],
-  "tags": [
-    {
-      "name": "Service connectivity",
-      "description": "Confirm gateway routing and identify the responding instance."
-    }
-  ],
-  "paths": {
-    "/hello": {
-      "get": {
-        "tags": [
-          "Service connectivity"
-        ],
-        "summary": "Identify a running Equipment & Resources instance",
-        "description": "Returns this instance's identity, actual listening port, and current UTC time. Repeated gateway requests may reach different instances. This endpoint does not return business records.",
-        "operationId": "hello",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceIdentity"
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  "components": {
-    "schemas": {
-      "ServiceIdentity": {
-        "type": "object",
-        "properties": {
-          "service": {
-            "type": "string",
-            "example": "resource-service"
-          },
-          "status": {
-            "type": "string",
-            "example": "UP",
-            "enum": [
-              "UP"
-            ]
-          },
-          "message": {
-            "type": "string",
-            "example": "Hello from resource-service"
-          },
-          "port": {
-            "type": "integer",
-            "description": "Actual instance port; changes when scaling locally.",
-            "format": "int32",
-            "example": 8086
-          },
-          "timestamp": {
-            "type": "string",
-            "description": "Response creation time in UTC",
-            "format": "date-time"
-          }
-        },
-        "description": "Identity of the instance that answered the request."
-      }
-    }
-  }
+﻿{
+    "openapi":  "3.0.1",
+    "info":  {
+                 "title":  "Reverde | Equipment \u0026 Resources",
+                 "description":  "Equipment categories, inventory, low-stock alerts, and allocations to recovery projects.\n\nPersistence: PostgreSQL `resource_db` (Flyway migrations). Allocations lock the equipment row, reject requests above the available stock with 409, and publish `ResourceAllocated` after commit. Through the gateway, every path is prefixed with `/resources` (e.g. `GET /resources/api/equipment`). Authentication is not enforced yet.",
+                 "version":  "1.0.0"
+             },
+    "servers":  [
+                    {
+                        "url":  "/resources",
+                        "description":  "Public gateway route"
+                    }
+                ],
+    "tags":  [
+                 {
+                     "name":  "Resource categories",
+                     "description":  "Categories used to classify equipment"
+                 },
+                 {
+                     "name":  "Resource allocations",
+                     "description":  "Allocate equipment to recovery projects, return or cancel it"
+                 },
+                 {
+                     "name":  "Service connectivity",
+                     "description":  "Confirm gateway routing and identify the responding instance."
+                 },
+                 {
+                     "name":  "Equipment",
+                     "description":  "Equipment inventory, stock levels and low-stock alerts"
+                 }
+             ],
+    "paths":  {
+                  "/api/resource-categories/{id}":  {
+                                                        "get":  {
+                                                                    "tags":  [
+                                                                                 "Resource categories"
+                                                                             ],
+                                                                    "summary":  "Get one category",
+                                                                    "operationId":  "findById",
+                                                                    "parameters":  [
+                                                                                       {
+                                                                                           "name":  "id",
+                                                                                           "in":  "path",
+                                                                                           "required":  true,
+                                                                                           "schema":  {
+                                                                                                          "type":  "integer",
+                                                                                                          "format":  "int64"
+                                                                                                      }
+                                                                                       }
+                                                                                   ],
+                                                                    "responses":  {
+                                                                                      "200":  {
+                                                                                                  "description":  "OK",
+                                                                                                  "content":  {
+                                                                                                                  "*/*":  {
+                                                                                                                              "schema":  {
+                                                                                                                                             "$ref":  "#/components/schemas/CategoryResponse"
+                                                                                                                                         }
+                                                                                                                          }
+                                                                                                              }
+                                                                                              }
+                                                                                  }
+                                                                },
+                                                        "put":  {
+                                                                    "tags":  [
+                                                                                 "Resource categories"
+                                                                             ],
+                                                                    "summary":  "Update a category",
+                                                                    "operationId":  "update",
+                                                                    "parameters":  [
+                                                                                       {
+                                                                                           "name":  "id",
+                                                                                           "in":  "path",
+                                                                                           "required":  true,
+                                                                                           "schema":  {
+                                                                                                          "type":  "integer",
+                                                                                                          "format":  "int64"
+                                                                                                      }
+                                                                                       }
+                                                                                   ],
+                                                                    "requestBody":  {
+                                                                                        "content":  {
+                                                                                                        "application/json":  {
+                                                                                                                                 "schema":  {
+                                                                                                                                                "$ref":  "#/components/schemas/CategoryRequest"
+                                                                                                                                            }
+                                                                                                                             }
+                                                                                                    },
+                                                                                        "required":  true
+                                                                                    },
+                                                                    "responses":  {
+                                                                                      "200":  {
+                                                                                                  "description":  "OK",
+                                                                                                  "content":  {
+                                                                                                                  "*/*":  {
+                                                                                                                              "schema":  {
+                                                                                                                                             "$ref":  "#/components/schemas/CategoryResponse"
+                                                                                                                                         }
+                                                                                                                          }
+                                                                                                              }
+                                                                                              }
+                                                                                  }
+                                                                },
+                                                        "delete":  {
+                                                                       "tags":  [
+                                                                                    "Resource categories"
+                                                                                ],
+                                                                       "summary":  "Delete an empty category",
+                                                                       "description":  "409 if equipment still uses it",
+                                                                       "operationId":  "delete",
+                                                                       "parameters":  [
+                                                                                          {
+                                                                                              "name":  "id",
+                                                                                              "in":  "path",
+                                                                                              "required":  true,
+                                                                                              "schema":  {
+                                                                                                             "type":  "integer",
+                                                                                                             "format":  "int64"
+                                                                                                         }
+                                                                                          }
+                                                                                      ],
+                                                                       "responses":  {
+                                                                                         "200":  {
+                                                                                                     "description":  "OK"
+                                                                                                 }
+                                                                                     }
+                                                                   }
+                                                    },
+                  "/api/resource-allocations/{id}":  {
+                                                         "get":  {
+                                                                     "tags":  [
+                                                                                  "Resource allocations"
+                                                                              ],
+                                                                     "summary":  "Get one allocation",
+                                                                     "operationId":  "findById_1",
+                                                                     "parameters":  [
+                                                                                        {
+                                                                                            "name":  "id",
+                                                                                            "in":  "path",
+                                                                                            "required":  true,
+                                                                                            "schema":  {
+                                                                                                           "type":  "integer",
+                                                                                                           "format":  "int64"
+                                                                                                       }
+                                                                                        }
+                                                                                    ],
+                                                                     "responses":  {
+                                                                                       "200":  {
+                                                                                                   "description":  "OK",
+                                                                                                   "content":  {
+                                                                                                                   "*/*":  {
+                                                                                                                               "schema":  {
+                                                                                                                                              "$ref":  "#/components/schemas/AllocationResponse"
+                                                                                                                                          }
+                                                                                                                           }
+                                                                                                               }
+                                                                                               }
+                                                                                   }
+                                                                 },
+                                                         "put":  {
+                                                                     "tags":  [
+                                                                                  "Resource allocations"
+                                                                              ],
+                                                                     "summary":  "Update an ACTIVE allocation",
+                                                                     "description":  "The quantity difference is reserved or released",
+                                                                     "operationId":  "update_1",
+                                                                     "parameters":  [
+                                                                                        {
+                                                                                            "name":  "id",
+                                                                                            "in":  "path",
+                                                                                            "required":  true,
+                                                                                            "schema":  {
+                                                                                                           "type":  "integer",
+                                                                                                           "format":  "int64"
+                                                                                                       }
+                                                                                        }
+                                                                                    ],
+                                                                     "requestBody":  {
+                                                                                         "content":  {
+                                                                                                         "application/json":  {
+                                                                                                                                  "schema":  {
+                                                                                                                                                 "$ref":  "#/components/schemas/AllocationUpdateRequest"
+                                                                                                                                             }
+                                                                                                                              }
+                                                                                                     },
+                                                                                         "required":  true
+                                                                                     },
+                                                                     "responses":  {
+                                                                                       "200":  {
+                                                                                                   "description":  "OK",
+                                                                                                   "content":  {
+                                                                                                                   "*/*":  {
+                                                                                                                               "schema":  {
+                                                                                                                                              "$ref":  "#/components/schemas/AllocationResponse"
+                                                                                                                                          }
+                                                                                                                           }
+                                                                                                               }
+                                                                                               }
+                                                                                   }
+                                                                 },
+                                                         "delete":  {
+                                                                        "tags":  [
+                                                                                     "Resource allocations"
+                                                                                 ],
+                                                                        "summary":  "Delete a closed allocation",
+                                                                        "description":  "409 if the allocation is still ACTIVE",
+                                                                        "operationId":  "delete_1",
+                                                                        "parameters":  [
+                                                                                           {
+                                                                                               "name":  "id",
+                                                                                               "in":  "path",
+                                                                                               "required":  true,
+                                                                                               "schema":  {
+                                                                                                              "type":  "integer",
+                                                                                                              "format":  "int64"
+                                                                                                          }
+                                                                                           }
+                                                                                       ],
+                                                                        "responses":  {
+                                                                                          "200":  {
+                                                                                                      "description":  "OK"
+                                                                                                  }
+                                                                                      }
+                                                                    }
+                                                     },
+                  "/api/equipment/{id}":  {
+                                              "get":  {
+                                                          "tags":  [
+                                                                       "Equipment"
+                                                                   ],
+                                                          "summary":  "Get one equipment item",
+                                                          "operationId":  "findById_2",
+                                                          "parameters":  [
+                                                                             {
+                                                                                 "name":  "id",
+                                                                                 "in":  "path",
+                                                                                 "required":  true,
+                                                                                 "schema":  {
+                                                                                                "type":  "integer",
+                                                                                                "format":  "int64"
+                                                                                            }
+                                                                             }
+                                                                         ],
+                                                          "responses":  {
+                                                                            "200":  {
+                                                                                        "description":  "OK",
+                                                                                        "content":  {
+                                                                                                        "*/*":  {
+                                                                                                                    "schema":  {
+                                                                                                                                   "$ref":  "#/components/schemas/EquipmentResponse"
+                                                                                                                               }
+                                                                                                                }
+                                                                                                    }
+                                                                                    }
+                                                                        }
+                                                      },
+                                              "put":  {
+                                                          "tags":  [
+                                                                       "Equipment"
+                                                                   ],
+                                                          "summary":  "Update an equipment item",
+                                                          "operationId":  "update_2",
+                                                          "parameters":  [
+                                                                             {
+                                                                                 "name":  "id",
+                                                                                 "in":  "path",
+                                                                                 "required":  true,
+                                                                                 "schema":  {
+                                                                                                "type":  "integer",
+                                                                                                "format":  "int64"
+                                                                                            }
+                                                                             }
+                                                                         ],
+                                                          "requestBody":  {
+                                                                              "content":  {
+                                                                                              "application/json":  {
+                                                                                                                       "schema":  {
+                                                                                                                                      "$ref":  "#/components/schemas/EquipmentRequest"
+                                                                                                                                  }
+                                                                                                                   }
+                                                                                          },
+                                                                              "required":  true
+                                                                          },
+                                                          "responses":  {
+                                                                            "200":  {
+                                                                                        "description":  "OK",
+                                                                                        "content":  {
+                                                                                                        "*/*":  {
+                                                                                                                    "schema":  {
+                                                                                                                                   "$ref":  "#/components/schemas/EquipmentResponse"
+                                                                                                                               }
+                                                                                                                }
+                                                                                                    }
+                                                                                    }
+                                                                        }
+                                                      },
+                                              "delete":  {
+                                                             "tags":  [
+                                                                          "Equipment"
+                                                                      ],
+                                                             "summary":  "Delete an equipment item",
+                                                             "description":  "409 if it has allocation history",
+                                                             "operationId":  "delete_2",
+                                                             "parameters":  [
+                                                                                {
+                                                                                    "name":  "id",
+                                                                                    "in":  "path",
+                                                                                    "required":  true,
+                                                                                    "schema":  {
+                                                                                                   "type":  "integer",
+                                                                                                   "format":  "int64"
+                                                                                               }
+                                                                                }
+                                                                            ],
+                                                             "responses":  {
+                                                                               "200":  {
+                                                                                           "description":  "OK"
+                                                                                       }
+                                                                           }
+                                                         }
+                                          },
+                  "/api/resource-categories":  {
+                                                   "get":  {
+                                                               "tags":  [
+                                                                            "Resource categories"
+                                                                        ],
+                                                               "summary":  "List all categories with their equipment count",
+                                                               "operationId":  "findAll",
+                                                               "responses":  {
+                                                                                 "200":  {
+                                                                                             "description":  "OK",
+                                                                                             "content":  {
+                                                                                                             "*/*":  {
+                                                                                                                         "schema":  {
+                                                                                                                                        "type":  "array",
+                                                                                                                                        "items":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/CategoryResponse"
+                                                                                                                                                  }
+                                                                                                                                    }
+                                                                                                                     }
+                                                                                                         }
+                                                                                         }
+                                                                             }
+                                                           },
+                                                   "post":  {
+                                                                "tags":  [
+                                                                             "Resource categories"
+                                                                         ],
+                                                                "summary":  "Create a category",
+                                                                "description":  "409 if the name already exists",
+                                                                "operationId":  "create",
+                                                                "requestBody":  {
+                                                                                    "content":  {
+                                                                                                    "application/json":  {
+                                                                                                                             "schema":  {
+                                                                                                                                            "$ref":  "#/components/schemas/CategoryRequest"
+                                                                                                                                        }
+                                                                                                                         }
+                                                                                                },
+                                                                                    "required":  true
+                                                                                },
+                                                                "responses":  {
+                                                                                  "200":  {
+                                                                                              "description":  "OK",
+                                                                                              "content":  {
+                                                                                                              "*/*":  {
+                                                                                                                          "schema":  {
+                                                                                                                                         "$ref":  "#/components/schemas/CategoryResponse"
+                                                                                                                                     }
+                                                                                                                      }
+                                                                                                          }
+                                                                                          }
+                                                                              }
+                                                            }
+                                               },
+                  "/api/resource-allocations":  {
+                                                    "get":  {
+                                                                "tags":  [
+                                                                             "Resource allocations"
+                                                                         ],
+                                                                "summary":  "Search allocations (paginated)",
+                                                                "description":  "Filter by equipmentId, recoveryProjectId and status, e.g. ?recoveryProjectId=45\u0026status=ACTIVE",
+                                                                "operationId":  "search",
+                                                                "parameters":  [
+                                                                                   {
+                                                                                       "name":  "equipmentId",
+                                                                                       "in":  "query",
+                                                                                       "required":  false,
+                                                                                       "schema":  {
+                                                                                                      "type":  "integer",
+                                                                                                      "format":  "int64"
+                                                                                                  }
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "recoveryProjectId",
+                                                                                       "in":  "query",
+                                                                                       "required":  false,
+                                                                                       "schema":  {
+                                                                                                      "type":  "integer",
+                                                                                                      "format":  "int64"
+                                                                                                  }
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "status",
+                                                                                       "in":  "query",
+                                                                                       "required":  false,
+                                                                                       "schema":  {
+                                                                                                      "type":  "string",
+                                                                                                      "enum":  [
+                                                                                                                   "ACTIVE",
+                                                                                                                   "RETURNED",
+                                                                                                                   "CANCELLED"
+                                                                                                               ]
+                                                                                                  }
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "page",
+                                                                                       "in":  "query",
+                                                                                       "description":  "Zero-based page index (0..N)",
+                                                                                       "required":  false,
+                                                                                       "schema":  {
+                                                                                                      "minimum":  0,
+                                                                                                      "type":  "integer",
+                                                                                                      "default":  0
+                                                                                                  }
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "size",
+                                                                                       "in":  "query",
+                                                                                       "description":  "The size of the page to be returned",
+                                                                                       "required":  false,
+                                                                                       "schema":  {
+                                                                                                      "minimum":  1,
+                                                                                                      "type":  "integer",
+                                                                                                      "default":  20
+                                                                                                  }
+                                                                                   },
+                                                                                   {
+                                                                                       "name":  "sort",
+                                                                                       "in":  "query",
+                                                                                       "description":  "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+                                                                                       "required":  false,
+                                                                                       "schema":  {
+                                                                                                      "type":  "array",
+                                                                                                      "items":  {
+                                                                                                                    "type":  "string"
+                                                                                                                },
+                                                                                                      "default":  [
+                                                                                                                      "id,DESC"
+                                                                                                                  ]
+                                                                                                  }
+                                                                                   }
+                                                                               ],
+                                                                "responses":  {
+                                                                                  "200":  {
+                                                                                              "description":  "OK",
+                                                                                              "content":  {
+                                                                                                              "*/*":  {
+                                                                                                                          "schema":  {
+                                                                                                                                         "$ref":  "#/components/schemas/PagedModelAllocationResponse"
+                                                                                                                                     }
+                                                                                                                      }
+                                                                                                          }
+                                                                                          }
+                                                                              }
+                                                            },
+                                                    "post":  {
+                                                                 "tags":  [
+                                                                              "Resource allocations"
+                                                                          ],
+                                                                 "summary":  "Allocate equipment",
+                                                                 "description":  "Reserves stock. 404 if the equipment or recovery project is unknown, 409 if stock is insufficient or the equipment is not usable, 503 if recovery-service is down.",
+                                                                 "operationId":  "allocate",
+                                                                 "requestBody":  {
+                                                                                     "content":  {
+                                                                                                     "application/json":  {
+                                                                                                                              "schema":  {
+                                                                                                                                             "$ref":  "#/components/schemas/AllocationRequest"
+                                                                                                                                         }
+                                                                                                                          }
+                                                                                                 },
+                                                                                     "required":  true
+                                                                                 },
+                                                                 "responses":  {
+                                                                                   "200":  {
+                                                                                               "description":  "OK",
+                                                                                               "content":  {
+                                                                                                               "*/*":  {
+                                                                                                                           "schema":  {
+                                                                                                                                          "$ref":  "#/components/schemas/AllocationResponse"
+                                                                                                                                      }
+                                                                                                                       }
+                                                                                                           }
+                                                                                           }
+                                                                               }
+                                                             }
+                                                },
+                  "/api/resource-allocations/{id}/return":  {
+                                                                "post":  {
+                                                                             "tags":  [
+                                                                                          "Resource allocations"
+                                                                                      ],
+                                                                             "summary":  "Mark an allocation as RETURNED",
+                                                                             "description":  "The units go back to stock",
+                                                                             "operationId":  "markReturned",
+                                                                             "parameters":  [
+                                                                                                {
+                                                                                                    "name":  "id",
+                                                                                                    "in":  "path",
+                                                                                                    "required":  true,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "integer",
+                                                                                                                   "format":  "int64"
+                                                                                                               }
+                                                                                                }
+                                                                                            ],
+                                                                             "responses":  {
+                                                                                               "200":  {
+                                                                                                           "description":  "OK",
+                                                                                                           "content":  {
+                                                                                                                           "*/*":  {
+                                                                                                                                       "schema":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/AllocationResponse"
+                                                                                                                                                  }
+                                                                                                                                   }
+                                                                                                                       }
+                                                                                                       }
+                                                                                           }
+                                                                         }
+                                                            },
+                  "/api/resource-allocations/{id}/cancel":  {
+                                                                "post":  {
+                                                                             "tags":  [
+                                                                                          "Resource allocations"
+                                                                                      ],
+                                                                             "summary":  "Cancel an allocation",
+                                                                             "description":  "The units go back to stock",
+                                                                             "operationId":  "cancel",
+                                                                             "parameters":  [
+                                                                                                {
+                                                                                                    "name":  "id",
+                                                                                                    "in":  "path",
+                                                                                                    "required":  true,
+                                                                                                    "schema":  {
+                                                                                                                   "type":  "integer",
+                                                                                                                   "format":  "int64"
+                                                                                                               }
+                                                                                                }
+                                                                                            ],
+                                                                             "responses":  {
+                                                                                               "200":  {
+                                                                                                           "description":  "OK",
+                                                                                                           "content":  {
+                                                                                                                           "*/*":  {
+                                                                                                                                       "schema":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/AllocationResponse"
+                                                                                                                                                  }
+                                                                                                                                   }
+                                                                                                                       }
+                                                                                                       }
+                                                                                           }
+                                                                         }
+                                                            },
+                  "/api/equipment":  {
+                                         "get":  {
+                                                     "tags":  [
+                                                                  "Equipment"
+                                                              ],
+                                                     "summary":  "Search equipment (paginated)",
+                                                     "description":  "All filters are optional. Example: ?categoryId=1\u0026condition=GOOD\u0026page=0\u0026size=10\u0026sort=name,asc",
+                                                     "operationId":  "search_1",
+                                                     "parameters":  [
+                                                                        {
+                                                                            "name":  "name",
+                                                                            "in":  "query",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "type":  "string"
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "categoryId",
+                                                                            "in":  "query",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "type":  "integer",
+                                                                                           "format":  "int64"
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "condition",
+                                                                            "in":  "query",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "type":  "string",
+                                                                                           "enum":  [
+                                                                                                        "NEW",
+                                                                                                        "GOOD",
+                                                                                                        "FAIR",
+                                                                                                        "NEEDS_REPAIR",
+                                                                                                        "OUT_OF_SERVICE"
+                                                                                                    ]
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "location",
+                                                                            "in":  "query",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "type":  "string"
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "lowStock",
+                                                                            "in":  "query",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "type":  "boolean"
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "page",
+                                                                            "in":  "query",
+                                                                            "description":  "Zero-based page index (0..N)",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "minimum":  0,
+                                                                                           "type":  "integer",
+                                                                                           "default":  0
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "size",
+                                                                            "in":  "query",
+                                                                            "description":  "The size of the page to be returned",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "minimum":  1,
+                                                                                           "type":  "integer",
+                                                                                           "default":  20
+                                                                                       }
+                                                                        },
+                                                                        {
+                                                                            "name":  "sort",
+                                                                            "in":  "query",
+                                                                            "description":  "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+                                                                            "required":  false,
+                                                                            "schema":  {
+                                                                                           "type":  "array",
+                                                                                           "items":  {
+                                                                                                         "type":  "string"
+                                                                                                     },
+                                                                                           "default":  [
+                                                                                                           "id,ASC"
+                                                                                                       ]
+                                                                                       }
+                                                                        }
+                                                                    ],
+                                                     "responses":  {
+                                                                       "200":  {
+                                                                                   "description":  "OK",
+                                                                                   "content":  {
+                                                                                                   "*/*":  {
+                                                                                                               "schema":  {
+                                                                                                                              "$ref":  "#/components/schemas/PagedModelEquipmentResponse"
+                                                                                                                          }
+                                                                                                           }
+                                                                                               }
+                                                                               }
+                                                                   }
+                                                 },
+                                         "post":  {
+                                                      "tags":  [
+                                                                   "Equipment"
+                                                               ],
+                                                      "summary":  "Add equipment to the inventory",
+                                                      "operationId":  "create_1",
+                                                      "requestBody":  {
+                                                                          "content":  {
+                                                                                          "application/json":  {
+                                                                                                                   "schema":  {
+                                                                                                                                  "$ref":  "#/components/schemas/EquipmentRequest"
+                                                                                                                              }
+                                                                                                               }
+                                                                                      },
+                                                                          "required":  true
+                                                                      },
+                                                      "responses":  {
+                                                                        "200":  {
+                                                                                    "description":  "OK",
+                                                                                    "content":  {
+                                                                                                    "*/*":  {
+                                                                                                                "schema":  {
+                                                                                                                               "$ref":  "#/components/schemas/EquipmentResponse"
+                                                                                                                           }
+                                                                                                            }
+                                                                                                }
+                                                                                }
+                                                                    }
+                                                  }
+                                     },
+                  "/api/equipment/{id}/stock":  {
+                                                    "patch":  {
+                                                                  "tags":  [
+                                                                               "Equipment"
+                                                                           ],
+                                                                  "summary":  "Adjust the stock",
+                                                                  "description":  "Positive delta = delivery, negative delta = loss or write-off. 409 if stock would become negative.",
+                                                                  "operationId":  "adjustStock",
+                                                                  "parameters":  [
+                                                                                     {
+                                                                                         "name":  "id",
+                                                                                         "in":  "path",
+                                                                                         "required":  true,
+                                                                                         "schema":  {
+                                                                                                        "type":  "integer",
+                                                                                                        "format":  "int64"
+                                                                                                    }
+                                                                                     }
+                                                                                 ],
+                                                                  "requestBody":  {
+                                                                                      "content":  {
+                                                                                                      "application/json":  {
+                                                                                                                               "schema":  {
+                                                                                                                                              "$ref":  "#/components/schemas/StockAdjustmentRequest"
+                                                                                                                                          }
+                                                                                                                           }
+                                                                                                  },
+                                                                                      "required":  true
+                                                                                  },
+                                                                  "responses":  {
+                                                                                    "200":  {
+                                                                                                "description":  "OK",
+                                                                                                "content":  {
+                                                                                                                "*/*":  {
+                                                                                                                            "schema":  {
+                                                                                                                                           "$ref":  "#/components/schemas/EquipmentResponse"
+                                                                                                                                       }
+                                                                                                                        }
+                                                                                                            }
+                                                                                            }
+                                                                                }
+                                                              }
+                                                },
+                  "/hello":  {
+                                 "get":  {
+                                             "tags":  [
+                                                          "Service connectivity"
+                                                      ],
+                                             "summary":  "Identify a running Equipment \u0026 Resources instance",
+                                             "description":  "Returns this instance\u0027s identity, actual listening port, and current UTC time. Repeated gateway requests may reach different instances. This endpoint does not return business records.",
+                                             "operationId":  "hello",
+                                             "responses":  {
+                                                               "200":  {
+                                                                           "description":  "OK",
+                                                                           "content":  {
+                                                                                           "application/json":  {
+                                                                                                                    "schema":  {
+                                                                                                                                   "$ref":  "#/components/schemas/ServiceIdentity"
+                                                                                                                               }
+                                                                                                                }
+                                                                                       }
+                                                                       }
+                                                           }
+                                         }
+                             },
+                  "/api/equipment/{id}/allocations":  {
+                                                          "get":  {
+                                                                      "tags":  [
+                                                                                   "Equipment"
+                                                                               ],
+                                                                      "summary":  "Allocation history of one equipment item",
+                                                                      "operationId":  "allocations",
+                                                                      "parameters":  [
+                                                                                         {
+                                                                                             "name":  "id",
+                                                                                             "in":  "path",
+                                                                                             "required":  true,
+                                                                                             "schema":  {
+                                                                                                            "type":  "integer",
+                                                                                                            "format":  "int64"
+                                                                                                        }
+                                                                                         },
+                                                                                         {
+                                                                                             "name":  "page",
+                                                                                             "in":  "query",
+                                                                                             "description":  "Zero-based page index (0..N)",
+                                                                                             "required":  false,
+                                                                                             "schema":  {
+                                                                                                            "minimum":  0,
+                                                                                                            "type":  "integer",
+                                                                                                            "default":  0
+                                                                                                        }
+                                                                                         },
+                                                                                         {
+                                                                                             "name":  "size",
+                                                                                             "in":  "query",
+                                                                                             "description":  "The size of the page to be returned",
+                                                                                             "required":  false,
+                                                                                             "schema":  {
+                                                                                                            "minimum":  1,
+                                                                                                            "type":  "integer",
+                                                                                                            "default":  20
+                                                                                                        }
+                                                                                         },
+                                                                                         {
+                                                                                             "name":  "sort",
+                                                                                             "in":  "query",
+                                                                                             "description":  "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+                                                                                             "required":  false,
+                                                                                             "schema":  {
+                                                                                                            "type":  "array",
+                                                                                                            "items":  {
+                                                                                                                          "type":  "string"
+                                                                                                                      },
+                                                                                                            "default":  [
+                                                                                                                            "allocatedOn,DESC"
+                                                                                                                        ]
+                                                                                                        }
+                                                                                         }
+                                                                                     ],
+                                                                      "responses":  {
+                                                                                        "200":  {
+                                                                                                    "description":  "OK",
+                                                                                                    "content":  {
+                                                                                                                    "*/*":  {
+                                                                                                                                "schema":  {
+                                                                                                                                               "$ref":  "#/components/schemas/PagedModelAllocationResponse"
+                                                                                                                                           }
+                                                                                                                            }
+                                                                                                                }
+                                                                                                }
+                                                                                    }
+                                                                  }
+                                                      },
+                  "/api/equipment/stats":  {
+                                               "get":  {
+                                                           "tags":  [
+                                                                        "Equipment"
+                                                                    ],
+                                                           "summary":  "Inventory dashboard: units available and allocated, low stock, per category and condition",
+                                                           "operationId":  "stats",
+                                                           "responses":  {
+                                                                             "200":  {
+                                                                                         "description":  "OK",
+                                                                                         "content":  {
+                                                                                                         "*/*":  {
+                                                                                                                     "schema":  {
+                                                                                                                                    "$ref":  "#/components/schemas/InventoryStats"
+                                                                                                                                }
+                                                                                                                 }
+                                                                                                     }
+                                                                                     }
+                                                                         }
+                                                       }
+                                           },
+                  "/api/equipment/low-stock":  {
+                                                   "get":  {
+                                                               "tags":  [
+                                                                            "Equipment"
+                                                                        ],
+                                                               "summary":  "Equipment at or below its minimum stock",
+                                                               "operationId":  "lowStock",
+                                                               "responses":  {
+                                                                                 "200":  {
+                                                                                             "description":  "OK",
+                                                                                             "content":  {
+                                                                                                             "*/*":  {
+                                                                                                                         "schema":  {
+                                                                                                                                        "type":  "array",
+                                                                                                                                        "items":  {
+                                                                                                                                                      "$ref":  "#/components/schemas/EquipmentResponse"
+                                                                                                                                                  }
+                                                                                                                                    }
+                                                                                                                     }
+                                                                                                         }
+                                                                                         }
+                                                                             }
+                                                           }
+                                               }
+              },
+    "components":  {
+                       "schemas":  {
+                                       "CategoryRequest":  {
+                                                               "required":  [
+                                                                                "name"
+                                                                            ],
+                                                               "type":  "object",
+                                                               "properties":  {
+                                                                                  "name":  {
+                                                                                               "maxLength":  100,
+                                                                                               "minLength":  0,
+                                                                                               "type":  "string",
+                                                                                               "example":  "Fire suppression"
+                                                                                           },
+                                                                                  "description":  {
+                                                                                                      "maxLength":  500,
+                                                                                                      "minLength":  0,
+                                                                                                      "type":  "string",
+                                                                                                      "example":  "Hoses, pumps, extinguishers and water tanks"
+                                                                                                  }
+                                                                              }
+                                                           },
+                                       "CategoryResponse":  {
+                                                                "type":  "object",
+                                                                "properties":  {
+                                                                                   "id":  {
+                                                                                              "type":  "integer",
+                                                                                              "format":  "int64"
+                                                                                          },
+                                                                                   "name":  {
+                                                                                                "type":  "string"
+                                                                                            },
+                                                                                   "description":  {
+                                                                                                       "type":  "string"
+                                                                                                   },
+                                                                                   "equipmentCount":  {
+                                                                                                          "type":  "integer",
+                                                                                                          "format":  "int64"
+                                                                                                      },
+                                                                                   "createdAt":  {
+                                                                                                     "type":  "string",
+                                                                                                     "format":  "date-time"
+                                                                                                 },
+                                                                                   "updatedAt":  {
+                                                                                                     "type":  "string",
+                                                                                                     "format":  "date-time"
+                                                                                                 }
+                                                                               }
+                                                            },
+                                       "AllocationUpdateRequest":  {
+                                                                       "required":  [
+                                                                                        "allocatedOn",
+                                                                                        "quantity"
+                                                                                    ],
+                                                                       "type":  "object",
+                                                                       "properties":  {
+                                                                                          "recoveryProjectId":  {
+                                                                                                                    "type":  "integer",
+                                                                                                                    "format":  "int64",
+                                                                                                                    "example":  45
+                                                                                                                },
+                                                                                          "quantity":  {
+                                                                                                           "type":  "integer",
+                                                                                                           "format":  "int32",
+                                                                                                           "example":  2
+                                                                                                       },
+                                                                                          "allocatedOn":  {
+                                                                                                              "type":  "string",
+                                                                                                              "format":  "date",
+                                                                                                              "example":  "2026-12-01"
+                                                                                                          },
+                                                                                          "notes":  {
+                                                                                                        "maxLength":  500,
+                                                                                                        "minLength":  0,
+                                                                                                        "type":  "string"
+                                                                                                    }
+                                                                                      }
+                                                                   },
+                                       "AllocationResponse":  {
+                                                                  "type":  "object",
+                                                                  "properties":  {
+                                                                                     "id":  {
+                                                                                                "type":  "integer",
+                                                                                                "format":  "int64"
+                                                                                            },
+                                                                                     "equipmentId":  {
+                                                                                                         "type":  "integer",
+                                                                                                         "format":  "int64"
+                                                                                                     },
+                                                                                     "equipmentName":  {
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                     "recoveryProjectId":  {
+                                                                                                               "type":  "integer",
+                                                                                                               "format":  "int64"
+                                                                                                           },
+                                                                                     "quantity":  {
+                                                                                                      "type":  "integer",
+                                                                                                      "format":  "int32"
+                                                                                                  },
+                                                                                     "allocatedOn":  {
+                                                                                                         "type":  "string",
+                                                                                                         "format":  "date"
+                                                                                                     },
+                                                                                     "returnedOn":  {
+                                                                                                        "type":  "string",
+                                                                                                        "format":  "date"
+                                                                                                    },
+                                                                                     "status":  {
+                                                                                                    "type":  "string",
+                                                                                                    "enum":  [
+                                                                                                                 "ACTIVE",
+                                                                                                                 "RETURNED",
+                                                                                                                 "CANCELLED"
+                                                                                                             ]
+                                                                                                },
+                                                                                     "notes":  {
+                                                                                                   "type":  "string"
+                                                                                               },
+                                                                                     "createdAt":  {
+                                                                                                       "type":  "string",
+                                                                                                       "format":  "date-time"
+                                                                                                   },
+                                                                                     "updatedAt":  {
+                                                                                                       "type":  "string",
+                                                                                                       "format":  "date-time"
+                                                                                                   }
+                                                                                 }
+                                                              },
+                                       "EquipmentRequest":  {
+                                                                "required":  [
+                                                                                 "categoryId",
+                                                                                 "condition",
+                                                                                 "minimumStock",
+                                                                                 "name",
+                                                                                 "quantity"
+                                                                             ],
+                                                                "type":  "object",
+                                                                "properties":  {
+                                                                                   "categoryId":  {
+                                                                                                      "type":  "integer",
+                                                                                                      "format":  "int64",
+                                                                                                      "example":  1
+                                                                                                  },
+                                                                                   "name":  {
+                                                                                                "maxLength":  150,
+                                                                                                "minLength":  0,
+                                                                                                "type":  "string",
+                                                                                                "example":  "Portable water pump"
+                                                                                            },
+                                                                                   "description":  {
+                                                                                                       "maxLength":  500,
+                                                                                                       "minLength":  0,
+                                                                                                       "type":  "string",
+                                                                                                       "example":  "Petrol pump, 600 L/min"
+                                                                                                   },
+                                                                                   "quantity":  {
+                                                                                                    "type":  "integer",
+                                                                                                    "description":  "Units currently available in stock",
+                                                                                                    "format":  "int32",
+                                                                                                    "example":  12
+                                                                                                },
+                                                                                   "minimumStock":  {
+                                                                                                        "type":  "integer",
+                                                                                                        "description":  "Low-stock alert threshold",
+                                                                                                        "format":  "int32",
+                                                                                                        "example":  3
+                                                                                                    },
+                                                                                   "condition":  {
+                                                                                                     "type":  "string",
+                                                                                                     "example":  "GOOD",
+                                                                                                     "enum":  [
+                                                                                                                  "NEW",
+                                                                                                                  "GOOD",
+                                                                                                                  "FAIR",
+                                                                                                                  "NEEDS_REPAIR",
+                                                                                                                  "OUT_OF_SERVICE"
+                                                                                                              ]
+                                                                                                 },
+                                                                                   "location":  {
+                                                                                                    "maxLength":  150,
+                                                                                                    "minLength":  0,
+                                                                                                    "type":  "string",
+                                                                                                    "example":  "Ain Draham depot"
+                                                                                                }
+                                                                               }
+                                                            },
+                                       "EquipmentResponse":  {
+                                                                 "type":  "object",
+                                                                 "properties":  {
+                                                                                    "id":  {
+                                                                                               "type":  "integer",
+                                                                                               "format":  "int64"
+                                                                                           },
+                                                                                    "categoryId":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int64"
+                                                                                                   },
+                                                                                    "categoryName":  {
+                                                                                                         "type":  "string"
+                                                                                                     },
+                                                                                    "name":  {
+                                                                                                 "type":  "string"
+                                                                                             },
+                                                                                    "description":  {
+                                                                                                        "type":  "string"
+                                                                                                    },
+                                                                                    "quantity":  {
+                                                                                                     "type":  "integer",
+                                                                                                     "format":  "int32"
+                                                                                                 },
+                                                                                    "minimumStock":  {
+                                                                                                         "type":  "integer",
+                                                                                                         "format":  "int32"
+                                                                                                     },
+                                                                                    "condition":  {
+                                                                                                      "type":  "string",
+                                                                                                      "enum":  [
+                                                                                                                   "NEW",
+                                                                                                                   "GOOD",
+                                                                                                                   "FAIR",
+                                                                                                                   "NEEDS_REPAIR",
+                                                                                                                   "OUT_OF_SERVICE"
+                                                                                                               ]
+                                                                                                  },
+                                                                                    "location":  {
+                                                                                                     "type":  "string"
+                                                                                                 },
+                                                                                    "lowStock":  {
+                                                                                                     "type":  "boolean"
+                                                                                                 },
+                                                                                    "createdAt":  {
+                                                                                                      "type":  "string",
+                                                                                                      "format":  "date-time"
+                                                                                                  },
+                                                                                    "updatedAt":  {
+                                                                                                      "type":  "string",
+                                                                                                      "format":  "date-time"
+                                                                                                  }
+                                                                                }
+                                                             },
+                                       "AllocationRequest":  {
+                                                                 "required":  [
+                                                                                  "equipmentId",
+                                                                                  "quantity"
+                                                                              ],
+                                                                 "type":  "object",
+                                                                 "properties":  {
+                                                                                    "equipmentId":  {
+                                                                                                        "type":  "integer",
+                                                                                                        "format":  "int64",
+                                                                                                        "example":  1
+                                                                                                    },
+                                                                                    "recoveryProjectId":  {
+                                                                                                              "type":  "integer",
+                                                                                                              "description":  "Optional RecoveryProject.id owned by recovery-service",
+                                                                                                              "format":  "int64",
+                                                                                                              "example":  45
+                                                                                                          },
+                                                                                    "quantity":  {
+                                                                                                     "type":  "integer",
+                                                                                                     "format":  "int32",
+                                                                                                     "example":  3
+                                                                                                 },
+                                                                                    "allocatedOn":  {
+                                                                                                        "type":  "string",
+                                                                                                        "description":  "Defaults to today",
+                                                                                                        "format":  "date",
+                                                                                                        "example":  "2026-12-01"
+                                                                                                    },
+                                                                                    "notes":  {
+                                                                                                  "maxLength":  500,
+                                                                                                  "minLength":  0,
+                                                                                                  "type":  "string",
+                                                                                                  "example":  "Pumps for replanting site irrigation"
+                                                                                              }
+                                                                                }
+                                                             },
+                                       "StockAdjustmentRequest":  {
+                                                                      "required":  [
+                                                                                       "delta"
+                                                                                   ],
+                                                                      "type":  "object",
+                                                                      "properties":  {
+                                                                                         "delta":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int32",
+                                                                                                       "example":  5
+                                                                                                   },
+                                                                                         "reason":  {
+                                                                                                        "maxLength":  255,
+                                                                                                        "minLength":  0,
+                                                                                                        "type":  "string",
+                                                                                                        "example":  "Delivery from the regional warehouse"
+                                                                                                    }
+                                                                                     },
+                                                                      "description":  "Positive delta adds units (delivery), negative delta removes units (loss, write-off)"
+                                                                  },
+                                       "ServiceIdentity":  {
+                                                               "type":  "object",
+                                                               "properties":  {
+                                                                                  "service":  {
+                                                                                                  "type":  "string",
+                                                                                                  "example":  "resource-service"
+                                                                                              },
+                                                                                  "status":  {
+                                                                                                 "type":  "string",
+                                                                                                 "example":  "UP",
+                                                                                                 "enum":  [
+                                                                                                              "UP"
+                                                                                                          ]
+                                                                                             },
+                                                                                  "message":  {
+                                                                                                  "type":  "string",
+                                                                                                  "example":  "Hello from resource-service"
+                                                                                              },
+                                                                                  "port":  {
+                                                                                               "type":  "integer",
+                                                                                               "description":  "Actual instance port; changes when scaling locally.",
+                                                                                               "format":  "int32",
+                                                                                               "example":  8086
+                                                                                           },
+                                                                                  "timestamp":  {
+                                                                                                    "type":  "string",
+                                                                                                    "description":  "Response creation time in UTC",
+                                                                                                    "format":  "date-time"
+                                                                                                }
+                                                                              },
+                                                               "description":  "Identity of the instance that answered the request."
+                                                           },
+                                       "PageMetadata":  {
+                                                            "type":  "object",
+                                                            "properties":  {
+                                                                               "size":  {
+                                                                                            "type":  "integer",
+                                                                                            "format":  "int64"
+                                                                                        },
+                                                                               "number":  {
+                                                                                              "type":  "integer",
+                                                                                              "format":  "int64"
+                                                                                          },
+                                                                               "totalElements":  {
+                                                                                                     "type":  "integer",
+                                                                                                     "format":  "int64"
+                                                                                                 },
+                                                                               "totalPages":  {
+                                                                                                  "type":  "integer",
+                                                                                                  "format":  "int64"
+                                                                                              }
+                                                                           }
+                                                        },
+                                       "PagedModelAllocationResponse":  {
+                                                                            "type":  "object",
+                                                                            "properties":  {
+                                                                                               "content":  {
+                                                                                                               "type":  "array",
+                                                                                                               "items":  {
+                                                                                                                             "$ref":  "#/components/schemas/AllocationResponse"
+                                                                                                                         }
+                                                                                                           },
+                                                                                               "page":  {
+                                                                                                            "$ref":  "#/components/schemas/PageMetadata"
+                                                                                                        }
+                                                                                           }
+                                                                        },
+                                       "PagedModelEquipmentResponse":  {
+                                                                           "type":  "object",
+                                                                           "properties":  {
+                                                                                              "content":  {
+                                                                                                              "type":  "array",
+                                                                                                              "items":  {
+                                                                                                                            "$ref":  "#/components/schemas/EquipmentResponse"
+                                                                                                                        }
+                                                                                                          },
+                                                                                              "page":  {
+                                                                                                           "$ref":  "#/components/schemas/PageMetadata"
+                                                                                                       }
+                                                                                          }
+                                                                       },
+                                       "CategoryStock":  {
+                                                             "type":  "object",
+                                                             "properties":  {
+                                                                                "category":  {
+                                                                                                 "type":  "string"
+                                                                                             },
+                                                                                "equipmentItems":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int64"
+                                                                                                   },
+                                                                                "availableUnits":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int64"
+                                                                                                   }
+                                                                            }
+                                                         },
+                                       "InventoryStats":  {
+                                                              "type":  "object",
+                                                              "properties":  {
+                                                                                 "equipmentItems":  {
+                                                                                                        "type":  "integer",
+                                                                                                        "format":  "int64"
+                                                                                                    },
+                                                                                 "availableUnits":  {
+                                                                                                        "type":  "integer",
+                                                                                                        "format":  "int64"
+                                                                                                    },
+                                                                                 "allocatedUnits":  {
+                                                                                                        "type":  "integer",
+                                                                                                        "format":  "int64"
+                                                                                                    },
+                                                                                 "activeAllocations":  {
+                                                                                                           "type":  "integer",
+                                                                                                           "format":  "int64"
+                                                                                                       },
+                                                                                 "lowStockItems":  {
+                                                                                                       "type":  "integer",
+                                                                                                       "format":  "int64"
+                                                                                                   },
+                                                                                 "byCategory":  {
+                                                                                                    "type":  "array",
+                                                                                                    "items":  {
+                                                                                                                  "$ref":  "#/components/schemas/CategoryStock"
+                                                                                                              }
+                                                                                                },
+                                                                                 "byCondition":  {
+                                                                                                     "type":  "object",
+                                                                                                     "additionalProperties":  {
+                                                                                                                                  "type":  "integer",
+                                                                                                                                  "format":  "int64"
+                                                                                                                              }
+                                                                                                 }
+                                                                             }
+                                                          }
+                                   }
+                   }
 }
