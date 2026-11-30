@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Reverde Incident",
+      "Group": "Reverde",
+      "Host": "incident-db",
+      "Port": 5433,
+      "MaintenanceDB": "incident_db",
+      "Username": "incident_app",
+      "SSLMode": "prefer"
+    }
+  }
+}
