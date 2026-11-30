@@ -1,13 +1,68 @@
 <div class="shell">
- <aside class="sidebar"><a class="brand" href="/" aria-label="Reverde home"><span class="brand-mark">↟</span> reverde<span class="brand-period">.</span></a>
- <div class="workspace-label">FOREST OPERATIONS</div><div class="nav-current">◈ <span>Workspace overview</span></div>
- <div class="workspace-label modules-label">EXPLORE MODULES</div>
- <nav aria-label="Modules">@for(module of api.modules;track module.id){<button class="nav-module" [class.active]="selected().id===module.id" (click)="select(module)"><span class="nav-code">{{module.code}}</span>{{module.title}}</button>}</nav>
- <div class="sidebar-bottom"><span class="small-leaf">↟</span><p>Protect. Monitor. Restore.</p><small>A connected future for Tunisia’s forests.</small></div></aside>
- <main><header class="topbar"><div><span class="breadcrumb">REVERDE</span><span class="slash">/</span>Platform workspace</div><a [href]="api.docs()" target="_blank" rel="noopener" class="docs-link">API documentation ↗</a></header>
- <section class="page"><div class="heading"><div><div class="eyebrow">ONE FOREST. CONNECTED ACTION.</div><h1>Every service.<br><span>One shared purpose.</span></h1><p class="intro">A workspace for the teams protecting forests, responding to fires,<br class="desktop-break"> and building what comes after.</p></div><div class="forest-art" aria-hidden="true"><div class="sun"></div><span class="tree t1">▲</span><span class="tree t2">▲</span><span class="tree t3">▲</span><div class="art-label">TUNISIA / REVERDE</div></div></div>
- <div class="summary-strip"><div><span class="summary-number">07</span><span>Connected domains</span></div><div><span class="summary-number">{{api.online()}}<small>/{{api.checked()}}</small></span><span>Reachable / checked</span></div><div class="summary-note"><span class="outline-icon">◎</span><span>Live checks through a single gateway.<br><small>Business features are under development.</small></span></div><button class="primary" (click)="api.probeAll()" [disabled]="api.busy()">{{api.busy()?'Checking services…':'Check all services'}}</button></div>
- <section class="module-section"><div class="section-title"><div><span class="eyebrow">PLATFORM MODULES</span><h2>From prevention to recovery</h2></div><span class="subtle">Select a module to explore its API</span></div><div class="module-grid">@for(module of api.modules;track module.id){<button class="module-card" [class.selected]="selected().id===module.id" (click)="select(module)"><div class="card-top"><span class="module-icon">{{module.code}}</span><span class="status" [class.up]="api.result(module).state==='up'" [class.error]="api.result(module).state==='error'">{{api.result(module).state==='up'?'Reachable':api.result(module).state==='error'?'Unavailable':api.result(module).state==='loading'?'Checking':'Not checked'}}</span></div><h3>{{module.title}}</h3><p>{{module.description}}</p><div class="card-footer">{{module.domain}}</div></button>}</div></section>
- <section class="inspector" aria-label="Selected module API"><div class="inspector-info"><div class="eyebrow">MODULE WORKSPACE</div><h2>{{selected().title}}</h2><p>{{selected().description}}</p><div class="endpoint"><span>GET</span><code>{{api.endpoint(selected())}}</code></div><p class="subtle">Connectivity endpoint · confirms the responding instance.<br>Domain CRUD is not implemented in this checkout.</p><button class="primary" (click)="api.probe(selected())" [disabled]="api.result(selected()).state==='loading'">{{api.result(selected()).state==='loading'?'Sending request…':'Test connection'}}</button></div><div class="response"><div class="response-title"><span>RESPONSE</span><span>{{api.result(selected()).elapsed !== undefined ? api.result(selected()).elapsed+' ms' : 'Awaiting request'}}</span></div>@if(api.result(selected()).body){<pre>{{api.result(selected()).body | json}}</pre>}@else if(api.result(selected()).error){<p class="response-error" role="alert">{{api.result(selected()).error}}</p>}@else{<div class="empty-response"><span>⌘</span><p>Your service response appears here.</p><small>Send a request to check gateway connectivity.</small></div>}</div></section>
- <details class="settings"><summary>Connection settings</summary><p>Leave blank to use this site's gateway proxy. For a separate deployment, enter the gateway origin.</p><form (ngSubmit)="save()"><label for="gateway">Gateway origin</label><div class="input-row"><input id="gateway" name="gateway" [(ngModel)]="address" placeholder="http://localhost:8080"><button type="submit" class="secondary">Save address</button></div></form>@if(api.configError()){<p role="alert" class="error-text">{{api.configError()}}</p>}</details>
- <footer>REVERDE <span>Forest protection, together.</span><span>Angular web · Gateway connected</span></footer></section></main></div>
+ <aside class="sidebar">
+  <a class="brand" href="/" aria-label="Reverde home"><span class="brand-mark">↟</span> reverde<span class="brand-period">.</span></a>
+  <div class="workspace-label">FOREST OPERATIONS</div>
+  <button class="nav-current" [class.active-page]="page()==='overview'" (click)="showOverview()">◈ <span>Workspace overview</span></button>
+  <div class="workspace-label modules-label">EXPLORE MODULES</div>
+  <nav aria-label="Modules">
+   @for(module of api.modules;track module.id){
+    <button class="nav-module" [class.active]="selected().id===module.id" [class.page-active]="module.id===recovery.id && page()==='recovery'" (click)="module.id===recovery.id ? openRecovery() : select(module)">
+     <span class="nav-code">{{module.code}}</span>{{module.title}}
+    </button>
+   }
+  </nav>
+  <div class="sidebar-bottom"><span class="small-leaf">↟</span><p>Protect. Monitor. Restore.</p><small>A connected future for Tunisia’s forests.</small></div>
+ </aside>
+ <main>
+  <header class="topbar"><div><span class="breadcrumb">REVERDE</span><span class="slash">/</span>{{page()==='recovery'?'Recovery workspace':'Platform workspace'}}</div><a [href]="api.docs()" target="_blank" rel="noopener" class="docs-link">API documentation ↗</a></header>
+  @if(page()==='overview'){
+   <section class="page">
+    <div class="heading"><div><div class="eyebrow">ONE FOREST. CONNECTED ACTION.</div><h1>Every service.<br><span>One shared purpose.</span></h1><p class="intro">A workspace for the teams protecting forests, responding to fires,<br class="desktop-break"> and building what comes after.</p></div><div class="forest-art" aria-hidden="true"><div class="sun"></div><span class="tree t1">▲</span><span class="tree t2">▲</span><span class="tree t3">▲</span><div class="art-label">TUNISIA / REVERDE</div></div></div>
+    <div class="summary-strip"><div><span class="summary-number">07</span><span>Connected domains</span></div><div><span class="summary-number">{{api.online()}}<small>/{{api.checked()}}</small></span><span>Reachable / checked</span></div><div class="summary-note"><span class="outline-icon">◎</span><span>Live checks through a single gateway.<br><small>Recovery records load from PostgreSQL.</small></span></div><button class="primary" (click)="api.probeAll()" [disabled]="api.busy()">{{api.busy()?'Checking services…':'Check all services'}}</button></div>
+    <section class="module-section"><div class="section-title"><div><span class="eyebrow">PLATFORM MODULES</span><h2>From prevention to recovery</h2></div><span class="subtle">Select a module to explore its API</span></div>
+     <div class="module-grid">@for(module of api.modules;track module.id){
+      <button class="module-card" [class.selected]="selected().id===module.id" (click)="select(module)" (dblclick)="module.id===recovery.id && openRecovery()" [attr.aria-label]="module.title+(module.id===recovery.id?'. Double-click to open Recovery workspace.':'')" [title]="module.id===recovery.id?'Double-click to open Recovery workspace':''">
+       <div class="card-top"><span class="module-icon">{{module.code}}</span><span class="status" [class.up]="api.result(module).state==='up'" [class.error]="api.result(module).state==='error'">{{api.result(module).state==='up'?'Reachable':api.result(module).state==='error'?'Unavailable':api.result(module).state==='loading'?'Checking':'Not checked'}}</span></div><h3>{{module.title}}</h3><p>{{module.description}}</p><div class="card-footer">{{module.domain}}@if(module.id===recovery.id){<span class="open-hint">Double-click to open Recovery</span>}</div>
+      </button>
+     }</div>
+    </section>
+    <section class="inspector" aria-label="Selected module API">
+     <div class="inspector-info"><div class="eyebrow">MODULE WORKSPACE</div><h2>{{selected().title}}</h2><p>{{selected().description}}</p><div class="endpoint"><span>GET</span><code>{{api.endpoint(selected())}}</code></div><p class="subtle">Connectivity endpoint · confirms the responding instance.<br>Domain operations are available through each module API.</p><button class="primary" (click)="api.probe(selected())" [disabled]="api.result(selected()).state==='loading'">{{api.result(selected()).state==='loading'?'Sending request…':'Test connection'}}</button>@if(selected().id===recovery.id){<button class="secondary recovery-open-button" (click)="openRecovery()">Open Recovery workspace</button>}</div>
+     <div class="response"><div class="response-title"><span>RESPONSE</span><span>{{api.result(selected()).elapsed!==undefined?api.result(selected()).elapsed+' ms':'Awaiting request'}}</span></div>@if(api.result(selected()).body){<pre>{{api.result(selected()).body|json}}</pre>}@else if(api.result(selected()).error){<p class="response-error" role="alert">{{api.result(selected()).error}}</p>}@else{<div class="empty-response"><span>⌘</span><p>Your service response appears here.</p><small>Send a request to check gateway connectivity.</small></div>}</div>
+    </section>
+    <details class="settings"><summary>Connection settings</summary><p>Leave blank to use this site's gateway proxy. For a separate deployment, enter the gateway origin.</p><form (ngSubmit)="save()"><label for="gateway">Gateway origin</label><div class="input-row"><input id="gateway" name="gateway" [(ngModel)]="address" placeholder="http://localhost:8080"><button type="submit" class="secondary">Save address</button></div></form>@if(api.configError()){<p role="alert" class="error-text">{{api.configError()}}</p>}</details>
+    <footer>REVERDE <span>Forest protection, together.</span><span>Angular web · Gateway connected</span></footer>
+   </section>
+  } @else {
+   <section class="page recovery-page">
+    <section class="recovery-workspace" aria-label="Recovery database workspace">
+     <div class="recovery-heading"><div><span class="eyebrow">RECOVERY SERVICE · LIVE DATA</span><h1>Recovery projects</h1><p>Projects and planting records loaded through the API Gateway from Recovery’s PostgreSQL database.</p></div><button class="secondary" (click)="loadRecoveryProjects()" [disabled]="recoveryLoading()">{{recoveryLoading()?'Refreshing…':'Refresh records'}}</button></div>
+     @if(recoveryError()){<div class="recovery-alert" role="alert"><strong>Could not load Recovery data</strong><span>{{recoveryError()}}</span><small>Check that the Recovery container and Gateway are running, then refresh.</small></div>}
+     <div class="recovery-summary">
+      <article><span class="recovery-metric-label">Projects in database</span><strong>{{recoveryProjects().length}}</strong><small>Saved recovery projects</small></article>
+      <article><span class="recovery-metric-label">Planting records</span><strong>{{plantingRecords().length}}</strong><small>{{activeRecoveryProject()?.name||'Select a project'}}</small></article>
+      <article><span class="recovery-metric-label">Plants recorded</span><strong>{{totalPlanted()}}</strong><small>Quantity for selected project</small></article>
+     </div>
+     <div class="recovery-columns">
+      <section class="project-panel" aria-label="Recovery projects list"><div class="panel-heading"><div><span class="eyebrow">YOUR DATA</span><h3>Projects</h3></div><span class="record-count">{{recoveryProjects().length}} total</span></div>
+       @if(recoveryLoading()&&recoveryProjects().length===0){<div class="recovery-empty"><span class="loading-mark">↻</span><p>Loading projects from Recovery…</p></div>}
+       @else if(recoveryProjects().length===0&&!recoveryError()){<div class="recovery-empty"><span class="empty-mark">↟</span><p>No recovery projects yet</p><small>Create one through Recovery Swagger, then refresh this view.</small></div>}
+       @else if(recoveryProjects().length>0){<div class="project-list">@for(project of recoveryProjects();track project.id){<button class="project-row" [class.current]="activeRecoveryProject()?.id===project.id" (click)="selectRecoveryProject(project)"><span class="project-row-top"><strong>{{project.name}}</strong><span class="project-status" [class.status-complete]="project.status==='COMPLETED'">{{project.status.replace('_',' ')}}</span></span><span class="project-row-meta">Zone {{project.forestZoneId}} · Incident {{project.incidentId}}</span><span class="project-row-date">{{project.plannedStartDate|date:'mediumDate'}} – {{project.targetCompletionDate|date:'mediumDate'}}</span></button>}</div>}
+      </section>
+      <section class="plantings-panel" aria-label="Selected project's planting records">
+       @if(activeRecoveryProject();as project){
+        <div class="panel-heading detail-heading"><div><span class="eyebrow">PROJECT DETAILS</span><h3>{{project.name}}</h3><p class="subtle">{{project.description||'No description provided.'}}</p></div><span class="project-status large-status">{{project.status.replace('_',' ')}}</span></div>
+        <div class="project-facts"><div><span>Incident</span><strong>{{project.incidentId}}</strong></div><div><span>Forest zone</span><strong>{{project.forestZoneId}}</strong></div><div><span>Target completion</span><strong>{{project.targetCompletionDate|date:'mediumDate'}}</strong></div></div>
+        <div class="panel-heading planting-title"><div><span class="eyebrow">FIELD ACTIVITY</span><h3>Planting records</h3></div><span class="record-count">{{plantingRecords().length}} records</span></div>
+        @if(plantingsLoading()){<div class="recovery-empty compact-empty"><span class="loading-mark">↻</span><p>Loading planting records…</p></div>}
+        @else if(plantingRecords().length===0&&!recoveryError()){<div class="recovery-empty compact-empty"><span class="empty-mark">✳</span><p>No planting records for this project</p><small>Add a planting record through Recovery Swagger.</small></div>}
+        @else if(plantingRecords().length>0){<div class="table-scroll"><table class="planting-table"><thead><tr><th>Species</th><th>Quantity</th><th>Planted on</th><th>Location</th></tr></thead><tbody>@for(record of plantingRecords();track record.id){<tr><td><strong>{{record.speciesId}}</strong>@if(record.notes){<small>{{record.notes}}</small>}</td><td>{{record.quantity}}</td><td>{{record.plantedOn|date:'mediumDate'}}</td><td>{{record.latitude!==null&&record.longitude!==null?(record.latitude+', '+record.longitude):'—'}}</td></tr>}</tbody></table></div>}
+       } @else {<div class="recovery-empty detail-empty"><span class="empty-mark">↟</span><p>Select a project</p><small>Project details and planting records will appear here.</small></div>}
+      </section>
+     </div>
+    </section>
+    <div class="recovery-page-footer"><span>REVERDE · Forest protection, together.</span><button class="text-button" (click)="showOverview()">Return to workspace overview</button></div>
+   </section>
+  }
+ </main>
+</div>
