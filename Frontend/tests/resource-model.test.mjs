@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { clean, isAllocatable, problemMessage, stockLevel, toQuery, utilisation } from '../shared/resource-model.ts';
+
+test('equipment filters become a query string without empty values', () => {
+  assert.equal(toQuery({ name: ' pump ', categoryId: 2, condition: '', lowStock: false, page: 0, size: 8 }), '?name=pump&categoryId=2&page=0&size=8');
+  assert.equal(toQuery({ status: 'ACTIVE', recoveryProjectId: null }), '?status=ACTIVE');
+  assert.equal(toQuery({}), '');
+});
+
+test('server problems become one readable message', () => {
+  assert.equal(problemMessage(409, { title: 'Insufficient stock', detail: 'Equipment 1 has 2 unit(s) available, 5 requested', available: 2, requested: 5 }),
+    'Insufficient stock: 2 units available, 5 requested.');
+  assert.equal(problemMessage(400, { title: 'Validation failed', errors: { name: 'must not be blank', quantity: 'must be greater than 0' } }),
+    'name: must not be blank · quantity: must be greater than 0');
+  assert.equal(problemMessage(409, { detail: "A category named 'Vehicles' already exists" }), "A category named 'Vehicles' already exists");
+  assert.match(problemMessage(0, null), /Gateway unreachable/);
+  assert.match(problemMessage(503, ''), /Resource service unavailable/);
+});
+
+test('only usable equipment can be allocated', () => {
+  assert.equal(isAllocatable('NEW'), true);
+  assert.equal(isAllocatable('FAIR'), true);
+  assert.equal(isAllocatable('NEEDS_REPAIR'), false);
+  assert.equal(isAllocatable('OUT_OF_SERVICE'), false);
+});
+
+test('dashboard ratios stay between 0 and 100', () => {
+  assert.equal(utilisation({ availableUnits: 75, allocatedUnits: 25 }), 25);
+  assert.equal(utilisation({ availableUnits: 0, allocatedUnits: 0 }), 0);
+  assert.equal(stockLevel({ quantity: 3, minimumStock: 3 }), 50);
+  assert.equal(stockLevel({ quantity: 500, minimumStock: 3 }), 100);
+  assert.equal(stockLevel({ quantity: 4, minimumStock: 0 }), 100);
+});
+
+test('blank text fields are sent as null', () => {
+  assert.deepEqual(clean({ name: '  Fire hose ', description: '   ', quantity: 0, location: null }), { name: 'Fire hose', description: null, quantity: 0, location: null });
+});

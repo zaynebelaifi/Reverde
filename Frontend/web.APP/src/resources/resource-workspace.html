@@ -1,0 +1,218 @@
+<section class="rw" aria-label="Equipment and resources workspace">
+ <div class="rw-head">
+  <div><div class="eyebrow">MODULE WORKSPACE · EQUIPMENT &amp; RESOURCES</div><h1 class="rw-title">Equipment &amp; resources<br><span>Ready for the field.</span></h1>
+   <p class="intro">Track the inventory of tools and equipment, keep stock above its safety threshold,<br class="desktop-break"> and allocate it to recovery projects.</p></div>
+  <div class="rw-actions"><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="newAllocation()">+ Allocate equipment</button></div>
+ </div>
+
+ <nav class="rw-tabs" role="tablist" aria-label="Resource views">
+  @for (item of tabs; track item.id) {<button role="tab" [attr.aria-selected]="tab() === item.id" [class.active]="tab() === item.id" (click)="open(item.id)">{{item.label}}</button>}
+ </nav>
+
+ @if (loadError()) {<div class="rw-alert" role="alert"><strong>Could not load data.</strong> {{loadError()}} <button class="link" (click)="refresh()">Try again</button></div>}
+
+ <!-- DASHBOARD -->
+ @if (tab() === 'dashboard') {
+  @if (stats(); as s) {
+   <div class="kpis">
+    <div class="kpi"><span class="kpi-label">Equipment items</span><strong>{{s.equipmentItems}}</strong><small>{{categories().length}} categories</small></div>
+    <div class="kpi"><span class="kpi-label">Units available</span><strong>{{s.availableUnits}}</strong><small>ready in depots</small></div>
+    <div class="kpi"><span class="kpi-label">Units allocated</span><strong>{{s.allocatedUnits}}</strong><small>{{s.activeAllocations}} active allocation{{s.activeAllocations === 1 ? '' : 's'}}</small></div>
+    <button class="kpi kpi-alert" [class.calm]="!s.lowStockItems" (click)="showLowStock()"><span class="kpi-label">Low stock alerts</span><strong>{{s.lowStockItems}}</strong><small>{{s.lowStockItems ? 'Review and restock ›' : 'All above threshold'}}</small></button>
+   </div>
+   <div class="rw-grid">
+    <article class="panel">
+     <header><h2>Stock by category</h2><span class="subtle">Units available</span></header>
+     <div class="util"><div class="util-copy"><strong>{{utilisation()}}%</strong><span>of all units are deployed in the field</span></div><div class="bar"><span [style.width.%]="utilisation()"></span></div></div>
+     @for (c of s.byCategory; track c.category) {
+      <div class="cat-row"><div class="cat-copy"><span>{{c.category}}</span><small>{{c.equipmentItems}} item{{c.equipmentItems === 1 ? '' : 's'}}</small></div><div class="bar soft"><span [style.width.%]="c.availableUnits * 100 / maxCategoryUnits()"></span></div><b>{{c.availableUnits}}</b></div>
+     } @empty {<p class="empty">No categories yet.</p>}
+    </article>
+    <article class="panel">
+     <header><h2>Equipment condition</h2><span class="subtle">Items per state</span></header>
+     <div class="stack">@for (c of conditions; track c.value) {@if (conditionShare(c.value)) {<span class="seg {{c.value}}" [style.width.%]="conditionShare(c.value)" [title]="c.label"></span>}}</div>
+     <ul class="legend">@for (c of conditions; track c.value) {<li><span class="dot {{c.value}}"></span>{{c.label}}<b>{{s.byCondition[c.value] ?? 0}}</b></li>}</ul>
+     <p class="subtle note">Only New, Good and Fair equipment can be allocated.</p>
+    </article>
+   </div>
+   <article class="panel">
+    <header><h2>Low stock</h2><span class="subtle">At or below the minimum stock</span></header>
+    @if (lowStock().length) {
+     <div class="table-wrap"><table><thead><tr><th>Equipment</th><th>Category</th><th>Location</th><th>Stock</th><th></th></tr></thead><tbody>
+      @for (e of lowStock(); track e.id) {<tr><td><strong>{{e.name}}</strong></td><td>{{e.categoryName}}</td><td>{{e.location || '—'}}</td><td><span class="qty warn">{{e.quantity}}</span> / min {{e.minimumStock}}</td><td class="row-actions"><button class="secondary small" (click)="adjust(e, e.minimumStock * 2 - e.quantity || 1)">Restock</button></td></tr>}
+     </tbody></table></div>
+    } @else {<p class="empty ok">✓ Every item is above its safety threshold.</p>}
+   </article>
+  } @else if (loading()) {<div class="skeleton">Loading the inventory…</div>}
+ }
+
+ <!-- EQUIPMENT -->
+ @if (tab() === 'equipment') {
+  <div class="toolbar">
+   <input class="grow" type="search" placeholder="Search equipment by name…" aria-label="Search by name" [(ngModel)]="equipmentFilter.name" (ngModelChange)="searchEquipment()">
+   <select aria-label="Category" [(ngModel)]="equipmentFilter.categoryId" (ngModelChange)="applyEquipmentFilter()"><option [ngValue]="null">All categories</option>@for (c of categories(); track c.id) {<option [ngValue]="c.id">{{c.name}}</option>}</select>
+   <select aria-label="Condition" [(ngModel)]="equipmentFilter.condition" (ngModelChange)="applyEquipmentFilter()"><option value="">Any condition</option>@for (c of conditions; track c.value) {<option [value]="c.value">{{c.label}}</option>}</select>
+   <input type="search" placeholder="Location" aria-label="Location" [(ngModel)]="equipmentFilter.location" (ngModelChange)="searchEquipment()">
+   <select aria-label="Sort" [(ngModel)]="equipmentFilter.sort" (ngModelChange)="applyEquipmentFilter()"><option value="name,asc">Name A–Z</option><option value="quantity,asc">Lowest stock</option><option value="quantity,desc">Highest stock</option><option value="createdAt,desc">Newest</option></select>
+   <label class="check"><input type="checkbox" [(ngModel)]="equipmentFilter.lowStock" (ngModelChange)="applyEquipmentFilter()"> Low stock only</label>
+   <button class="link" (click)="resetEquipmentFilter()">Reset</button>
+   <button class="primary" (click)="newEquipment()">+ Add equipment</button>
+  </div>
+  <article class="panel flush">
+   @if (equipmentPage(); as page) {
+    @if (page.content.length) {
+     <div class="table-wrap"><table><thead><tr><th>Equipment</th><th>Category</th><th>Condition</th><th>Location</th><th class="w-stock">Stock</th><th class="right">Actions</th></tr></thead><tbody>
+      @for (e of page.content; track e.id) {
+       <tr><td><strong>{{e.name}}</strong>@if (e.description) {<small class="desc">{{e.description}}</small>}</td><td>{{e.categoryName}}</td>
+        <td><span class="badge {{e.condition}}">{{conditionLabel(e.condition)}}</span></td><td>{{e.location || '—'}}</td>
+        <td><div class="gauge"><span class="qty" [class.warn]="e.lowStock">{{e.quantity}}</span><div class="bar mini" [class.low]="e.lowStock"><span [style.width.%]="stockLevel(e)"></span></div><small>min {{e.minimumStock}}</small></div></td>
+        <td class="row-actions"><button class="icon" title="Allocate" aria-label="Allocate {{e.name}}" (click)="newAllocation(e)" [disabled]="!e.quantity || !isAllocatable(e.condition)">⇢</button><button class="icon" title="Adjust stock" aria-label="Adjust stock of {{e.name}}" (click)="adjust(e)">±</button><button class="icon" title="Allocation history" aria-label="History of {{e.name}}" (click)="showHistory(e)">◷</button><button class="icon" title="Edit" aria-label="Edit {{e.name}}" (click)="editEquipment(e)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{e.name}}" (click)="deleteEquipment(e)">✕</button></td></tr>
+      }
+     </tbody></table></div>
+     <ng-container *ngTemplateOutlet="pager; context: {page: page, go: equipmentPageTo.bind(this)}"></ng-container>
+    } @else {<p class="empty">No equipment matches these filters. <button class="link" (click)="resetEquipmentFilter()">Reset filters</button></p>}
+   } @else if (loading()) {<div class="skeleton">Loading equipment…</div>}
+  </article>
+ }
+
+ <!-- ALLOCATIONS -->
+ @if (tab() === 'allocations') {
+  <div class="toolbar">
+   <div class="chips" role="group" aria-label="Status">
+    <button [class.on]="allocationFilter.status === ''" (click)="allocationFilter.status = ''; applyAllocationFilter()">All</button>
+    @for (s of statuses; track s) {<button [class.on]="allocationFilter.status === s" (click)="allocationFilter.status = s; applyAllocationFilter()">{{s | titlecase}}</button>}
+   </div>
+   <select aria-label="Equipment" [(ngModel)]="allocationFilter.equipmentId" (ngModelChange)="applyAllocationFilter()"><option [ngValue]="null">All equipment</option>@for (e of allocatable(); track e.id) {<option [ngValue]="e.id">{{e.name}}</option>}</select>
+   <input type="number" min="1" placeholder="Recovery project #" aria-label="Recovery project ID" [(ngModel)]="allocationFilter.recoveryProjectId" (change)="applyAllocationFilter()">
+   <button class="link" (click)="resetAllocationFilter()">Reset</button>
+   <span class="grow"></span>
+   <button class="primary" (click)="newAllocation()">+ Allocate equipment</button>
+  </div>
+  <article class="panel flush">
+   @if (allocationPage(); as page) {
+    @if (page.content.length) {
+     <div class="table-wrap"><table><thead><tr><th>#</th><th>Equipment</th><th>Recovery project</th><th>Quantity</th><th>Allocated</th><th>Returned</th><th>Status</th><th class="right">Actions</th></tr></thead><tbody>
+      @for (a of page.content; track a.id) {
+       <tr><td class="muted">{{a.id}}</td><td><strong>{{a.equipmentName}}</strong>@if (a.notes) {<small class="desc">{{a.notes}}</small>}</td>
+        <td>{{a.recoveryProjectId ? 'Project #' + a.recoveryProjectId : '—'}}</td><td><span class="qty">{{a.quantity}}</span></td>
+        <td>{{a.allocatedOn | date:'mediumDate'}}</td><td>{{a.returnedOn ? (a.returnedOn | date:'mediumDate') : '—'}}</td>
+        <td><span class="pill {{a.status}}">{{a.status | titlecase}}</span></td>
+        <td class="row-actions">
+         @if (a.status === 'ACTIVE') {<button class="secondary small" (click)="returnAllocation(a)">Return</button><button class="icon" title="Edit" aria-label="Edit allocation {{a.id}}" (click)="editAllocation(a)">✎</button><button class="icon danger" title="Cancel" aria-label="Cancel allocation {{a.id}}" (click)="cancelAllocation(a)">⊘</button>}
+         @else {<button class="icon danger" title="Delete" aria-label="Delete allocation {{a.id}}" (click)="deleteAllocation(a)">✕</button>}
+        </td></tr>
+      }
+     </tbody></table></div>
+     <ng-container *ngTemplateOutlet="pager; context: {page: page, go: allocationPageTo.bind(this)}"></ng-container>
+    } @else {<p class="empty">No allocations match these filters.</p>}
+   } @else if (loading()) {<div class="skeleton">Loading allocations…</div>}
+  </article>
+ }
+
+ <!-- CATEGORIES -->
+ @if (tab() === 'categories') {
+  <div class="toolbar"><p class="subtle grow">Categories group the equipment. A category can only be deleted once it is empty.</p><button class="primary" (click)="newCategory()">+ New category</button></div>
+  <div class="cat-grid">
+   @for (c of categories(); track c.id) {
+    <article class="cat-card"><div class="card-top"><span class="module-icon">{{c.name.slice(0, 2).toUpperCase()}}</span><span class="status up">{{c.equipmentCount}} item{{c.equipmentCount === 1 ? '' : 's'}}</span></div>
+     <h3>{{c.name}}</h3><p>{{c.description || 'No description.'}}</p>
+     <div class="card-footer"><button class="link" (click)="showCategory(c)">View equipment ›</button><span class="grow"></span><button class="icon" title="Edit" aria-label="Edit {{c.name}}" (click)="editCategory(c)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{c.name}}" (click)="deleteCategory(c)" [disabled]="c.equipmentCount > 0">✕</button></div></article>
+   } @empty {@if (!loading()) {<p class="empty">No categories yet.</p>}}
+  </div>
+ }
+
+ <ng-template #pager let-page="page" let-go="go">
+  @if (page.page.totalPages > 1) {
+   <div class="pager"><span>{{page.page.number * page.page.size + 1}}–{{page.page.number * page.page.size + page.content.length}} of {{page.page.totalElements}}</span>
+    <button class="icon" aria-label="Previous page" [disabled]="page.page.number === 0" (click)="go(page.page.number - 1)">‹</button>
+    @for (p of pages(page); track p) {<button class="icon" [class.on]="p === page.page.number" (click)="go(p)">{{p + 1}}</button>}
+    <button class="icon" aria-label="Next page" [disabled]="page.page.number + 1 >= page.page.totalPages" (click)="go(page.page.number + 1)">›</button></div>
+  } @else {<div class="pager"><span>{{page.page.totalElements}} record{{page.page.totalElements === 1 ? '' : 's'}}</span></div>}
+ </ng-template>
+
+ <!-- DIALOGS -->
+ @if (dialog(); as d) {
+  <div class="backdrop" (click)="close()"></div>
+  <div class="modal" role="dialog" aria-modal="true" [attr.aria-label]="dialogTitle(d)">
+   @switch (d.kind) {
+    @case ('equipment') {@if (d.kind === 'equipment') {
+     <form (ngSubmit)="saveEquipment(d.id)" #f="ngForm">
+      <h2>{{d.id === null ? 'Add equipment' : 'Edit equipment'}}</h2>
+      <div class="fields">
+       <label class="full">Name<input name="name" required pattern=".*\S.*" maxlength="150" [(ngModel)]="equipmentForm.name" placeholder="Portable water pump"></label>
+       <label>Category<select name="categoryId" required [(ngModel)]="equipmentForm.categoryId">@for (c of categories(); track c.id) {<option [ngValue]="c.id">{{c.name}}</option>}</select></label>
+       <label>Condition<select name="condition" required [(ngModel)]="equipmentForm.condition">@for (c of conditions; track c.value) {<option [value]="c.value">{{c.label}}</option>}</select></label>
+       <label>Units in stock<input name="quantity" type="number" min="0" required [(ngModel)]="equipmentForm.quantity"></label>
+       <label>Minimum stock<input name="minimumStock" type="number" min="0" required [(ngModel)]="equipmentForm.minimumStock"></label>
+       <label class="full">Location<input name="location" maxlength="150" [(ngModel)]="equipmentForm.location" placeholder="Ain Draham depot"></label>
+       <label class="full">Description<textarea name="description" rows="2" maxlength="500" [(ngModel)]="equipmentForm.description" placeholder="Petrol pump, 600 L/min"></textarea></label>
+      </div>
+      <ng-container *ngTemplateOutlet="footer; context: {label: d.id === null ? 'Add equipment' : 'Save changes', invalid: f.invalid}"></ng-container>
+     </form>}}
+    @case ('stock') {@if (d.kind === 'stock') {
+     <form (ngSubmit)="saveStock(d.item)" #f="ngForm">
+      <h2>Adjust stock</h2><p class="subtle">{{d.item.name}} · currently <b>{{d.item.quantity}}</b> unit{{d.item.quantity === 1 ? '' : 's'}} (minimum {{d.item.minimumStock}})</p>
+      <div class="fields">
+       <label>Change<input name="delta" type="number" required [(ngModel)]="stockForm.delta"><small>Positive for a delivery, negative for a loss or write-off.</small></label>
+       <label>New stock<output class="preview" [class.warn]="d.item.quantity + (stockForm.delta ?? 0) < 0">{{d.item.quantity + (stockForm.delta ?? 0)}}</output></label>
+       <label class="full">Reason<input name="reason" maxlength="255" [(ngModel)]="stockForm.reason" placeholder="Delivery from the regional warehouse"></label>
+      </div>
+      <ng-container *ngTemplateOutlet="footer; context: {label: 'Apply adjustment', invalid: f.invalid || !stockForm.delta}"></ng-container>
+     </form>}}
+    @case ('history') {@if (d.kind === 'history') {
+     <h2>Allocation history</h2><p class="subtle">{{d.item.name}} · {{d.item.categoryName}}</p>
+     @if (history().length) {<div class="table-wrap"><table><thead><tr><th>#</th><th>Project</th><th>Qty</th><th>Allocated</th><th>Status</th></tr></thead><tbody>
+      @for (a of history(); track a.id) {<tr><td class="muted">{{a.id}}</td><td>{{a.recoveryProjectId ? '#' + a.recoveryProjectId : '—'}}</td><td>{{a.quantity}}</td><td>{{a.allocatedOn | date:'mediumDate'}}</td><td><span class="pill {{a.status}}">{{a.status | titlecase}}</span></td></tr>}
+     </tbody></table></div>} @else if (!formError()) {<p class="empty">This item has never been allocated.</p>}
+     @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
+     <div class="modal-actions"><button type="button" class="primary" (click)="close()">Close</button></div>
+    }}
+    @case ('allocate') {
+     <form (ngSubmit)="saveAllocation()" #f="ngForm">
+      <h2>Allocate equipment</h2><p class="subtle">Reserve units for a recovery project. Stock is reserved immediately.</p>
+      <div class="fields">
+       <label class="full">Equipment<select name="equipmentId" required [(ngModel)]="allocationForm.equipmentId">@for (e of allocatable(); track e.id) {<option [ngValue]="e.id">{{e.name}} — {{e.quantity}} available · {{e.location || e.categoryName}}</option>}</select>
+        @if (!allocatable().length) {<small class="warn-text">No usable equipment is in stock.</small>}</label>
+       <label>Quantity<input name="quantity" type="number" min="1" required [(ngModel)]="allocationForm.quantity">@if (selectedForAllocation(); as e) {<small [class.warn-text]="(allocationForm.quantity ?? 0) > e.quantity">{{e.quantity}} available</small>}</label>
+       <label>Recovery project #<input name="recoveryProjectId" type="number" min="1" [(ngModel)]="allocationForm.recoveryProjectId" placeholder="45"><small>ID from recovery-service</small></label>
+       <label>Allocation date<input name="allocatedOn" type="date" [(ngModel)]="allocationForm.allocatedOn"></label>
+       <label class="full">Notes<textarea name="notes" rows="2" maxlength="500" [(ngModel)]="allocationForm.notes" placeholder="Pumps for replanting site irrigation"></textarea></label>
+      </div>
+      <ng-container *ngTemplateOutlet="footer; context: {label: 'Allocate', invalid: f.invalid}"></ng-container>
+     </form>}
+    @case ('edit-allocation') {@if (d.kind === 'edit-allocation') {
+     <form (ngSubmit)="saveAllocationEdit(d.allocation)" #f="ngForm">
+      <h2>Edit allocation #{{d.allocation.id}}</h2><p class="subtle">{{d.allocation.equipmentName}} · the quantity difference is reserved or released.</p>
+      <div class="fields">
+       <label>Quantity<input name="quantity" type="number" min="1" required [(ngModel)]="allocationEdit.quantity"></label>
+       <label>Recovery project #<input name="recoveryProjectId" type="number" min="1" [(ngModel)]="allocationEdit.recoveryProjectId"></label>
+       <label>Allocation date<input name="allocatedOn" type="date" required [(ngModel)]="allocationEdit.allocatedOn"></label>
+       <label class="full">Notes<textarea name="notes" rows="2" maxlength="500" [(ngModel)]="allocationEdit.notes"></textarea></label>
+      </div>
+      <ng-container *ngTemplateOutlet="footer; context: {label: 'Save changes', invalid: f.invalid}"></ng-container>
+     </form>}}
+    @case ('category') {@if (d.kind === 'category') {
+     <form (ngSubmit)="saveCategory(d.id)" #f="ngForm">
+      <h2>{{d.id === null ? 'New category' : 'Edit category'}}</h2>
+      <div class="fields">
+       <label class="full">Name<input name="name" required pattern=".*\S.*" maxlength="100" [(ngModel)]="categoryForm.name" placeholder="Fire suppression"></label>
+       <label class="full">Description<textarea name="description" rows="3" maxlength="500" [(ngModel)]="categoryForm.description" placeholder="Hoses, pumps, extinguishers and water tanks"></textarea></label>
+      </div>
+      <ng-container *ngTemplateOutlet="footer; context: {label: d.id === null ? 'Create category' : 'Save changes', invalid: f.invalid}"></ng-container>
+     </form>}}
+    @case ('confirm') {@if (d.kind === 'confirm') {
+     <h2>{{d.title}}</h2><p class="confirm-text">{{d.message}}</p>
+     @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
+     <div class="modal-actions"><button type="button" class="secondary" (click)="close()">Keep it</button><button type="button" class="primary danger" (click)="confirmNow(d)" [disabled]="saving()">{{saving() ? 'Working…' : d.action}}</button></div>
+    }}
+   }
+  </div>
+ }
+
+ <ng-template #footer let-label="label" let-invalid="invalid">
+  @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
+  <div class="modal-actions"><button type="button" class="secondary" (click)="close()">Cancel</button><button type="submit" class="primary" [disabled]="invalid || saving()">{{saving() ? 'Saving…' : label}}</button></div>
+ </ng-template>
+
+ <div class="toasts" aria-live="polite">@for (t of toasts(); track t.id) {<div class="toast {{t.tone}}" (click)="dismiss(t.id)">{{t.tone === 'success' ? '✓' : '!'}} {{t.text}}</div>}</div>
+</section>

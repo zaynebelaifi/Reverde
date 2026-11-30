@@ -1,3 +1,17 @@
 package com.reverde.forestbiodiversity.config;
-import io.swagger.v3.oas.models.OpenAPI;import io.swagger.v3.oas.models.info.Info;import org.springframework.context.annotation.*;
-@Configuration public class OpenApiConfig{@Bean public OpenAPI customOpenAPI(){return new OpenAPI().info(new Info().title("Forest Biodiversity API").version("1.0.0").description("REST API for forest zones, species, and biodiversity."));}}
+
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class OpenApiConfig {
+    @Bean
+    public OpenAPI customOpenAPI() {
+        return new OpenAPI().info(new Info().title("Reverde | Forest & Biodiversity").version("1.0.0")
+            .description("Manage forest zones, species, zone-species links, and biodiversity observations. "
+                + "Through the API Gateway, prefix endpoints with `/forests`. Data is persisted in service-owned "
+                + "PostgreSQL `forest_db`. RabbitMQ events and authentication are proposed future integrations and are not enabled."));
+    }
+}

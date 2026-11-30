@@ -1,0 +1,769 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Reverde | Forest & Biodiversity",
+    "description": "Manage forest zones, species, zone-species links, and biodiversity observations. Through the API Gateway, prefix endpoints with `/forests`. Data is persisted in service-owned PostgreSQL `forest_db`. RabbitMQ events and authentication are proposed future integrations and are not enabled.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "description": "Public gateway route",
+      "url": "/forests"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Biodiversity observations",
+      "description": "Record observations of known species in forest zones."
+    },
+    {
+      "name": "Forest zones",
+      "description": "Manage forest zones and the species recorded there."
+    },
+    {
+      "name": "Species",
+      "description": "Manage species catalog records."
+    },
+    {
+      "name": "Service connectivity",
+      "description": "Confirm gateway routing and identify the responding instance."
+    }
+  ],
+  "paths": {
+    "/api/species/{id}": {
+      "get": {
+        "tags": [
+          "Species"
+        ],
+        "summary": "Get a species",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeciesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Species"
+        ],
+        "summary": "Update a species",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeciesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeciesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Species"
+        ],
+        "summary": "Delete an unused species",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/forest-zones/{id}": {
+      "get": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "Get a forest zone",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "Update a forest zone",
+        "operationId": "update_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "Delete an unused forest zone",
+        "operationId": "delete_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/species": {
+      "get": {
+        "tags": [
+          "Species"
+        ],
+        "summary": "List species",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpeciesResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Species"
+        ],
+        "summary": "Create a species",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeciesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeciesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forest-zones": {
+      "get": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "List forest zones",
+        "operationId": "list_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ZoneResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "Create a forest zone",
+        "operationId": "create_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forest-zones/{id}/species": {
+      "get": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "List species recorded in a forest zone",
+        "operationId": "species",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForestSpeciesResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "Record a species in a forest zone",
+        "operationId": "addSpecies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeciesLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForestSpeciesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/biodiversity-observations": {
+      "get": {
+        "tags": [
+          "Biodiversity observations"
+        ],
+        "summary": "List observations, optionally filtered by zone or species",
+        "operationId": "list_2",
+        "parameters": [
+          {
+            "name": "forestZoneId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "speciesId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ObservationResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Biodiversity observations"
+        ],
+        "summary": "Record a biodiversity observation",
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hello": {
+      "get": {
+        "tags": [
+          "Service connectivity"
+        ],
+        "summary": "Identify a running Forest & Biodiversity instance",
+        "description": "Returns this instance's identity, actual listening port, and current UTC time. Repeated gateway requests may reach different instances. This endpoint does not return business records.",
+        "operationId": "hello",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceIdentity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/forest-zones/{id}/species/{speciesId}": {
+      "delete": {
+        "tags": [
+          "Forest zones"
+        ],
+        "summary": "Remove a species from a forest zone",
+        "operationId": "removeSpecies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "speciesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SpeciesRequest": {
+        "required": [
+          "commonName",
+          "scientificName",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "commonName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "scientificName": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 60,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "SpeciesResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "commonName": {
+            "type": "string"
+          },
+          "scientificName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "ZoneRequest": {
+        "required": [
+          "governorate",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "governorate": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "latitude": {
+            "maximum": 90.0,
+            "exclusiveMaximum": false,
+            "minimum": -90.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "maximum": 180.0,
+            "exclusiveMaximum": false,
+            "minimum": -180.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ZoneResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "governorate": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "SpeciesLinkRequest": {
+        "required": [
+          "speciesId"
+        ],
+        "type": "object",
+        "properties": {
+          "speciesId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ForestSpeciesResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "speciesId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "commonName": {
+            "type": "string"
+          },
+          "scientificName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
+      "ObservationRequest": {
+        "required": [
+          "forestZoneId",
+          "observedAt",
+          "speciesId"
+        ],
+        "type": "object",
+        "properties": {
+          "forestZoneId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "speciesId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notes": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "ObservationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "forestZoneName": {
+            "type": "string"
+          },
+          "speciesId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "speciesCommonName": {
+            "type": "string"
+          },
+          "speciesScientificName": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceIdentity": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "example": "forest-biodiversity-service"
+          },
+          "status": {
+            "type": "string",
+            "example": "UP",
+            "enum": [
+              "UP"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Hello from forest-biodiversity-service"
+          },
+          "port": {
+            "type": "integer",
+            "description": "Actual instance port; changes when scaling locally.",
+            "format": "int32",
+            "example": 8081
+          },
+          "timestamp": {
+            "type": "string",
+            "description": "Response creation time in UTC",
+            "format": "date-time"
+          }
+        },
+        "description": "Identity of the instance that answered the request."
+      }
+    }
+  }
+}

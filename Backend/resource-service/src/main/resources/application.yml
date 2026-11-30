@@ -1,13 +1,74 @@
 server:
-  port: 8086
+  port: ${SERVER_PORT:8086}
+  forward-headers-strategy: framework
 spring:
   application:
     name: resource-service
+  web:
+    locale: en
+    locale-resolver: fixed
+  # PostgreSQL database owned by this service only. Start it with: docker compose up -d resource-db (Backend folder)
+  datasource:
+    url: ${RESOURCE_DB_URL:jdbc:postgresql://localhost:5432/resource_db}
+    username: ${RESOURCE_DB_USER:reverde}
+    password: ${RESOURCE_DB_PASSWORD:reverde}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # the schema is owned by Flyway; Hibernate only checks it
+    properties:
+      hibernate:
+        jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  # Only used when reverde.events.enabled=true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true
+  instance:
+    hostname: ${SERVICE_HOST:localhost}
+    prefer-ip-address: false
+    instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    rabbit:
+      enabled: ${reverde.events.enabled}
+  info:
+    env:
+      enabled: true
+info:
+  app:
+    name: resource-service
+    description: Equipment categories, inventory, and project allocations.
+    owner: Ahmed
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+reverde:
+  recovery:
+    # true: POST /api/resource-allocations checks the project in recovery-service through Eureka
+    validation-enabled: ${RECOVERY_VALIDATION_ENABLED:false}
+    base-url: http://recovery-service
+  events:
+    # true: ResourceAllocated / LowStockDetected are published to RabbitMQ
+    enabled: ${RESOURCE_EVENTS_ENABLED:false}
+    exchange: reverde.events
+    allocated-routing-key: resource.allocated
