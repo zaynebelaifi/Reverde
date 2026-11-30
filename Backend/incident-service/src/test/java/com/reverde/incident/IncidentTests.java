@@ -20,6 +20,13 @@ class IncidentTests {
             .andExpect(content().json("[]"));
     }
 
+    @Test void connectivityCheckStillWorksAlongsideCrud() throws Exception {
+        mockMvc.perform(get("/hello")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.service").value("incident-service"))
+            .andExpect(jsonPath("$.status").value("UP"))
+            .andExpect(jsonPath("$.port").isNumber());
+    }
+
     @Test void documentsTypedResponsesAndGatewayServer() throws Exception {
         mockMvc.perform(get("/v3/api-docs")
                 .header("X-Forwarded-Host", "localhost:8080")

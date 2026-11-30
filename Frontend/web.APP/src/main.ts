@@ -5,10 +5,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GatewayApi, ModuleInfo } from '../../shared/api';
 import { ResourceWorkspace } from './resources/resource-workspace';
-type View = 'overview' | 'resources';
+import { IncidentWorkspace } from '../../shared/incidents/incident-workspace';
+type View = 'overview' | 'resources' | 'incidents';
 /** Modules that already ship a business workspace, keyed by service id. */
-const WORKSPACES: Record<string, View> = { 'resource-service': 'resources' };
-@Component({selector:'app-root',standalone:true,imports:[CommonModule,FormsModule,ResourceWorkspace],templateUrl:'./app.html'})
+const WORKSPACES: Record<string, View> = { 'resource-service': 'resources', 'incident-service': 'incidents' };
+@Component({selector:'app-root',standalone:true,imports:[CommonModule,FormsModule,ResourceWorkspace,IncidentWorkspace],templateUrl:'./app.html'})
 class App implements OnInit {
  readonly api=inject(GatewayApi);
  readonly selected=signal<ModuleInfo>(this.api.modules[2]);
@@ -25,7 +26,7 @@ class App implements OnInit {
  /** Sidebar navigation: workspace modules open their page, others are inspected on the overview. */
  navigate(module:ModuleInfo){if(this.hasWorkspace(module)){this.openWorkspace(module);}else{this.select(module);this.overview();}}
  save(){this.api.setBase(this.address);}
- /** #/resources opens the resource workspace; anything else shows the overview. */
+ /** Each business workspace has its own bookmarkable hash route. */
  private route(){
   const prefix=location.hash.replace(/^#\/?/,'');
   const module=this.api.modules.find(m=>m.prefix===prefix&&this.hasWorkspace(m));

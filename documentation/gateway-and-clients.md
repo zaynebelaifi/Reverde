@@ -7,7 +7,7 @@ Angular is the client framework selected for this increment; older diagrams ment
 
 ```mermaid
 flowchart LR
-  W[Angular web.APP] --> G[Gateway :8080]
+  W[Angular web.APP] --> G[Gateway :18080]
   M[Ionic Angular / Capacitor mobile.APP] --> G
   G <-->|discovery| E[Eureka :8761]
   G --> F[Forest :8081]
@@ -29,9 +29,11 @@ Delivered functionality is connectivity, discovery, routing, documentation, and 
 **resource-service** additionally delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
 CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
 (see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
-(see `Frontend/README.md`). Domain CRUD for the other modules, RabbitMQ consumers,
-Config Server, and Keycloak/JWT enforcement are still planned. The UIs display actual connectivity results,
-not simulated business records.
+(see `Frontend/README.md`). **incident-service** delivers incident and damage-assessment CRUD,
+Reported → Verified → Closed status transitions, its separate `incident_db` database, and
+its own workspace in both clients. **recovery-service** exposes its projects and planting API.
+Remaining module workspaces, RabbitMQ consumers, Config Server, and Keycloak/JWT enforcement
+are still planned. The UIs display actual API responses, not simulated business records.
 
 ## Route contract
 
@@ -78,15 +80,17 @@ For isolated verification without disturbing default ports:
 ./stop-all.bat -PortOffset 10000
 ```
 
-Gateway becomes 18080, Eureka 18761, Java business services 18081-18086, analytics 18090.
+Gateway normally uses 18080. With `-PortOffset 10000`, it becomes 28080;
+Eureka becomes 18761, Java business services 18081-18086, and analytics 18090.
 
 ## Swagger and Postman
 
-Open **http://localhost:8080/swagger-ui.html**. The selector contains all seven APIs.
+Open **http://localhost:18080/swagger-ui.html**. The selector contains all seven APIs.
 Descriptions include module purpose, operation summaries, typed responses, examples, and UTC timestamps.
 Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, and the
 resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
-`/resources/api/resource-allocations`).
+`/resources/api/resource-allocations`), incident CRUD (`/incidents/fire-incidents`,
+`/incidents/damage-assessments`), and recovery project/planting operations.
 
 Java services process forwarded host/protocol/prefix headers so generated server URLs point back
 through the gateway. Analytics uses a relative `/analytics` server when its description is requested
@@ -96,7 +100,7 @@ Import `postman/Reverde-Gateway.postman_collection.json`, set the `gateway` coll
 and run its seven requests. Each checks HTTP status and destination service identity.
 
 Portable, generated OpenAPI snapshots are included under `documentation/openapi/`. Regenerate
-them from a running stack with `Backend/scripts/Export-OpenApi.ps1 -Gateway http://localhost:8080`.
+them from a running stack with `Backend/scripts/Export-OpenApi.ps1 -Gateway http://localhost:18080`.
 Their server paths are relative to the gateway origin; runtime Swagger remains authoritative.
 
 Every gateway request receives an `X-Request-Id`. Valid client IDs are preserved and forwarded;
@@ -115,7 +119,7 @@ npm run start:mobile
 
 Web: **http://localhost:4200**. Mobile browser preview: **http://localhost:8100**.
 Both clients use `shared/api.ts` and `shared/gateway-url.ts`. No business-service address is embedded
-in client code. The development proxy forwards public service prefixes to localhost:8080.
+in client code. The development proxy forwards public service prefixes to localhost:18080.
 The clients provide module selection, unchecked/loading/success/failure states, actual response
 inspection, elapsed time, connection settings, and unified Swagger access. The Equipment & resources module
 also opens a full business workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`.
@@ -137,8 +141,8 @@ npm run mobile:android
 ```
 
 APK compilation requires Android Studio/SDK and the JDK required by the generated Gradle project.
-Android emulator default: `http://10.0.2.2:8080`. On a physical phone, use the computer's LAN gateway
-address (for example `http://192.168.1.20:8080`), allow the port through the host firewall, and connect
+Android emulator default: `http://10.0.2.2:18080`. On a physical phone, use the computer's LAN gateway
+address (for example `http://192.168.1.20:18080`), allow the port through the host firewall, and connect
 both devices to the same network. Device `localhost` refers to the device itself.
 The Android shell permits HTTP for local workshop use. Use HTTPS and disable `server.cleartext`
 for a release. To generate iOS source, run `npx cap add ios` in `mobile.APP`; iOS builds require macOS/Xcode.
@@ -149,7 +153,7 @@ for a release. To generate iOS source, run `npx cap add ios` in `mobile.APP`; iO
 |---|---|---|
 | `EUREKA_URL` | Gateway and services | `http://localhost:8761/eureka/` |
 | `SERVER_PORT` | Business services | Per-service default |
-| `GATEWAY_PORT` | Gateway | 8080 |
+| `GATEWAY_PORT` | Gateway | 18080 |
 | `SERVICE_HOST` | Registration | localhost; change for distributed/container hosts |
 | `SERVICE_IP` | Python registration | 127.0.0.1; change alongside host when distributed |
 | `EUREKA_ENABLED` | Python | true; false for offline tests |
@@ -173,7 +177,7 @@ After registry refresh both instances should appear under INCIDENT-SERVICE. Repe
 requests report the actual responding port:
 
 ```powershell
-1..8 | ForEach-Object { (Invoke-RestMethod http://localhost:8080/incidents/hello).port }
+1..8 | ForEach-Object { (Invoke-RestMethod http://localhost:18080/incidents/hello).port }
 ```
 
 Alternatively, `Backend/scripts/Test-LoadBalancing.ps1` launches a temporary replica, verifies

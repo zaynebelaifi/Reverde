@@ -7,7 +7,7 @@ spring:
   application:
     name: incident-service
   datasource:
-    url: ${INCIDENT_DB_URL:${incident.db.url:jdbc:postgresql://127.0.0.1:5433/incident_db}}
+    url: ${INCIDENT_DB_URL:${incident.db.url:jdbc:postgresql://127.0.0.1:5432/incident_db}}
     username: ${INCIDENT_DB_USER:${incident.db.username:incident_app}}
     password: ${INCIDENT_DB_PASSWORD:${incident.db.password:}}
     driver-class-name: org.postgresql.Driver

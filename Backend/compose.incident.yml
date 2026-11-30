@@ -1,6 +1,9 @@
 name: reverde-incident
 services:
   incident-db:
+    # Previous PostgreSQL 18 database retained only for rollback. Normal runs use
+    # resource-db from docker-compose.yml, with a separate incident_db database.
+    profiles: [legacy-database]
     image: postgres:18
     environment:
       POSTGRES_DB: incident_db
@@ -25,7 +28,7 @@ services:
     build: ./incident-service
     environment:
       SERVER_PORT: 18083
-      INCIDENT_DB_URL: jdbc:postgresql://incident-db:5432/incident_db
+      INCIDENT_DB_URL: jdbc:postgresql://host.docker.internal:5432/incident_db
       INCIDENT_DB_USER: incident_app
       SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
       EUREKA_URL: http://host.docker.internal:8761/eureka/
@@ -34,9 +37,6 @@ services:
       - incident.db.password
     ports:
       - "127.0.0.1:18083:18083"
-    depends_on:
-      incident-db:
-        condition: service_healthy
 
   pgadmin:
     image: dpage/pgadmin4:9.11
@@ -50,9 +50,6 @@ services:
     volumes:
       - incident-pgadmin:/var/lib/pgadmin
       - ./incident-service/database/pgadmin-servers.json:/pgadmin4/servers.json:ro
-    depends_on:
-      incident-db:
-        condition: service_healthy
 volumes:
   incident-postgres:
   incident-pgadmin:

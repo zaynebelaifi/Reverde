@@ -14,7 +14,7 @@ $definitions=@(
  @('recovery-service',8084,'com.reverde.recovery.RecoveryApplication'),
  @('volunteer-service',8085,'com.reverde.volunteer.VolunteerApplication'),
  @('resource-service',8086,'com.reverde.resource.ResourceApplication'),
- @('api-gateway',8080,'com.reverde.gateway.ApiGatewayApplication')
+ @('api-gateway',18080,'com.reverde.gateway.ApiGatewayApplication')
 )
 foreach($definition in $definitions + ,@('analytics-service',8090,'')){
  $port=[int]$definition[1]+$PortOffset
@@ -69,7 +69,7 @@ try{
   $started+=@{Name='analytics-service';Id=$process.Id;Started=$process.StartTime.ToUniversalTime().ToString('o');Port=(8090+$PortOffset)}
   $started|ConvertTo-Json -Depth 3|Set-Content $manifest
  }finally{$env:EUREKA_URL=$oldEureka;$env:SERVER_PORT=$oldPort}
- Write-Output "Stack started. Swagger: http://localhost:$((8080+$PortOffset))/swagger-ui.html"
+ Write-Output "Stack started. Swagger: http://localhost:$((18080+$PortOffset))/swagger-ui.html"
  Write-Output "Logs and process IDs: $runtime"
  Write-Output 'Run Test-Reverde.ps1 to wait for discovery and verify every route.'
 }catch{

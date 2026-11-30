@@ -41,8 +41,8 @@ for table, fields in columns.items():
     sql += f"INSERT INTO {table} ({names}) SELECT {names} FROM json_populate_recordset(NULL::{table}, convert_from(decode('{encoded}','base64'),'UTF8')::json->'{table}');\n"
     sql += f"SELECT setval(pg_get_serial_sequence('{table}','id'),COALESCE(MAX(id),1),COUNT(*)>0) FROM {table};\n"
 sql += "COMMIT;\n"
-subprocess.run(["docker", "compose", "-f", str(backend / "compose.incident.yml"), "exec", "-T",
-                "incident-db", "psql", "-U", "postgres", "-d", "incident_db", "-v", "ON_ERROR_STOP=1"],
+subprocess.run(["docker", "compose", "-f", str(backend / "docker-compose.yml"), "exec", "-T",
+                "resource-db", "psql", "-U", "reverde", "-d", "incident_db", "-v", "ON_ERROR_STOP=1"],
                input=sql, text=True, encoding="utf-8", check=True)
 print(f"Backup retained at {backup}")
 for table, rows in data.items():

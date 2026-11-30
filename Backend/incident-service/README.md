@@ -1,6 +1,6 @@
 # Incident service: PostgreSQL and Docker
 
-Owner: Ela. Database: PostgreSQL 18, incident_db. Only the two entity tables are created;
+Owner: Ela. Database: PostgreSQL 16, incident_db. Only the two entity tables are created;
 there is no Flyway/history table.
 
 ## Start
@@ -12,7 +12,8 @@ Docker Desktop must be running. From the repository root in PowerShell:
 ```
 
 The script generates local passwords under ignored `Backend/.runtime/incident-postgres/` and
-starts the PostgreSQL database, pgAdmin, and the Docker incident service. It never recreates
+starts the project PostgreSQL server from `Backend/docker-compose.yml`, provisions the
+separate `incident_db` database owned by `incident_app`, and starts pgAdmin and the Docker incident service. It never recreates
 existing passwords or removes volumes. Credentials for a local IntelliJ run are written to
 `%USERPROFILE%/.reverde/incident-db.properties`. The previous MariaDB connection file is
 preserved as `incident-db.properties.mariadb-backup`.
@@ -27,7 +28,7 @@ The container contacts it via host.docker.internal and advertises localhost:1808
 
 | Component | Address |
 |---|---|
-| Docker PostgreSQL from Windows/desktop pgAdmin | 127.0.0.1:5433 |
+| Docker PostgreSQL from Windows/desktop pgAdmin | 127.0.0.1:5432 |
 | Database | incident_db |
 | Application/database user | incident_app |
 | Application password | Backend/.runtime/incident-postgres/app-password.txt |
@@ -38,13 +39,21 @@ The container contacts it via host.docker.internal and advertises localhost:1808
 | Docker incidents API | http://localhost:18083/fire-incidents |
 | Docker damage API | http://localhost:18083/damage-assessments |
 
-The preconfigured server inside browser pgAdmin uses host `incident-db`, port 5432, and user
+The preconfigured server inside browser pgAdmin uses host `host.docker.internal`, port 5432, and user
 incident_app. Enter the database password from app-password.txt when opening that server.
-Desktop pgAdmin instead connects to 127.0.0.1:5433. Never commit any generated passwords.
+Desktop pgAdmin instead connects to 127.0.0.1:5432. For an existing desktop connection,
+open Properties > Connection and change the port from 5433 to 5432. Never commit any generated passwords.
 
-The existing Windows PostgreSQL service on 5432 is separate. It was already installed and running;
-the installer screenshot rejected that server's postgres password. Its password was not reset.
-You do not need to finish an optional/add-on installer to use this Docker environment.
+The separate Windows PostgreSQL service is stopped and configured for manual startup so it
+does not occupy 5432. Keep it stopped while the project Docker server uses that port.
+`resource_db`, `recovery_db`, and `incident_db` are distinct databases on this same server;
+each service still connects to its own database. The incident password is independent of
+the other services and of the pgAdmin login password.
+
+The previous PostgreSQL 18 container on 5433 is stopped, with its volume retained as a
+backup. It is available only through the `legacy-database` profile in `compose.incident.yml`
+and is not started by normal commands. Private migration backups are under
+`Backend/.runtime/incident-postgres/`. Do not start the old service as an active incident database.
 
 ## Tables
 
@@ -86,8 +95,10 @@ Docker commands from the repository root:
 
 ```powershell
 docker compose -f Backend/compose.incident.yml ps
+docker compose -f Backend/docker-compose.yml ps resource-db
 docker compose -f Backend/compose.incident.yml logs --tail 100 incident-service
 docker compose -f Backend/compose.incident.yml stop
+docker compose -f Backend/docker-compose.yml up -d --wait resource-db
 docker compose -f Backend/compose.incident.yml up -d
 ```
 
