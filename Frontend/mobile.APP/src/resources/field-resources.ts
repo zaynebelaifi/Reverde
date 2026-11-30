@@ -1,0 +1,97 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { IonButton, IonInput, IonSearchbar, IonTextarea } from '@ionic/angular';
+import { ResourceApi } from '../../../shared/resource-api';
+import {
+  Allocation, AllocationRequest, Equipment, InventoryStats, conditionLabel, emptyAllocation, isAllocatable, stockLevel, utilisation
+} from '../../../shared/resource-model';
+
+type Section = 'stock' | 'allocations';
+type Sheet = { kind: 'equipment'; item: Equipment } | { kind: 'allocate'; item: Equipment } | { kind: 'stock'; item: Equipment } | null;
+
+/** Field companion for equipment: check stock, allocate to a recovery project, restock, and return equipment. */
+@Component({
+  selector: 'app-field-resources',
+  standalone: true,
+  imports: [CommonModule, FormsModule, IonButton, IonInput, IonSearchbar, IonTextarea],
+  templateUrl: './field-resources.html',
+  styleUrl: './field-resources.css'
+})
+export class FieldResources implements OnInit {
+  private readonly api = inject(ResourceApi);
+  readonly conditionLabel = conditionLabel;
+  readonly stockLevel = stockLevel;
+  readonly isAllocatable = isAllocatable;
+
+  readonly section = signal<Section>('stock');
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly error = signal('');
+  readonly sheetError = signal('');
+  readonly notice = signal('');
+  readonly stats = signal<InventoryStats | null>(null);
+  readonly items = signal<Equipment[]>([]);
+  readonly active = signal<Allocation[]>([]);
+  readonly sheet = signal<Sheet>(null);
+  readonly utilisation = () => { const s = this.stats(); return s ? utilisation(s) : 0; };
+
+  query = '';
+  lowOnly = false;
+  allocation: AllocationRequest = emptyAllocation();
+  stock = { delta: 1 as number | null, reason: '' };
+  private timer?: ReturnType<typeof setTimeout>;
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+
+  async ngOnInit() { await this.load(); }
+
+  async load() {
+    this.loading.set(true); this.error.set('');
+    try {
+      const [stats, items, active] = await Promise.all([
+        this.api.stats(),
+        this.api.equipment({ name: this.query, lowStock: this.lowOnly, size: 100, sort: 'name,asc' }),
+        this.api.allocations({ status: 'ACTIVE', size: 50, sort: 'allocatedOn,desc' })
+      ]);
+      this.stats.set(stats); this.items.set(items.content); this.active.set(active.content);
+    } catch (error) { this.error.set(error instanceof Error ? error.message : 'Could not load equipment.'); }
+    finally { this.loading.set(false); }
+  }
+  search() { clearTimeout(this.timer); this.timer = setTimeout(() => this.load(), 300); }
+  toggleLow() { this.lowOnly = !this.lowOnly; this.load(); }
+
+  open(item: Equipment) { this.sheetError.set(''); this.sheet.set({ kind: 'equipment', item }); }
+  startAllocation(item: Equipment) { this.allocation = { ...emptyAllocation(), equipmentId: item.id }; this.sheetError.set(''); this.sheet.set({ kind: 'allocate', item }); }
+  startRestock(item: Equipment) { this.stock = { delta: Math.max(1, item.minimumStock * 2 - item.quantity), reason: '' }; this.sheetError.set(''); this.sheet.set({ kind: 'stock', item }); }
+  close() { this.sheet.set(null); }
+
+  async allocate() {
+    await this.run(async () => {
+      const saved = await this.api.allocate(this.allocation);
+      return `${saved.quantity} × ${saved.equipmentName} allocated${saved.recoveryProjectId ? ' to project #' + saved.recoveryProjectId : ''}.`;
+    });
+  }
+  async restock(item: Equipment) {
+    await this.run(async () => {
+      const saved = await this.api.adjustStock(item.id, { delta: this.stock.delta ?? 0, reason: this.stock.reason });
+      return `${saved.name}: ${saved.quantity} units in stock.`;
+    });
+  }
+  async giveBack(allocation: Allocation) {
+    await this.run(async () => { await this.api.returnAllocation(allocation.id); return `${allocation.quantity} × ${allocation.equipmentName} returned to stock.`; });
+  }
+  private async run(action: () => Promise<string>) {
+    this.saving.set(true); this.sheetError.set('');
+    try {
+      const message = await action();
+      this.sheet.set(null); this.flash(message); await this.load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The request failed.';
+      if (this.sheet()) this.sheetError.set(message); else this.error.set(message);
+    } finally { this.saving.set(false); }
+  }
+  private flash(message: string) {
+    this.notice.set(message); clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => this.notice.set(''), 4000);
+  }
+}

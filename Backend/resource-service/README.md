@@ -1,8 +1,96 @@
-# Resource Service
+# Resource Service (MS6) — Equipment management & resource allocation
 
-Purpose: equipment and resources.
+Owner: **Ahmed** · Port **8086** · Eureka **`RESOURCE-SERVICE`** · Gateway prefix **`/resources`** · Database **`resource_db`** (PostgreSQL)
 
-- Owner: Ahmed
-- Port: 8086
-- Run: mvnw.cmd spring-boot:run
-- Swagger UI: http://localhost:8086/swagger-ui/index.html
+The service owns the equipment inventory: categories, equipment items and their stock levels, low-stock alerts, and the allocation of equipment to recovery projects.
+
+## Domain model
+
+```text
+ResourceCategory 1 ──── 0..* Equipment 1 ──── 0..* ResourceAllocation ┄┄> RecoveryProject (recovery-service, by ID)
+```
+
+| Entity | Main fields | Rules |
+|---|---|---|
+| `ResourceCategory` | id, name (unique), description | Cannot be deleted while it contains equipment |
+| `Equipment` | id, category, name, description, **quantity** (units available), **minimumStock**, condition, location, version | Low stock when `quantity <= minimumStock`; `@Version` optimistic locking |
+| `ResourceAllocation` | id, equipment, **recoveryProjectId**, quantity, allocatedOn, returnedOn, status, notes | `ACTIVE` reserves stock; `RETURNED` / `CANCELLED` release it |
+
+* `EquipmentCondition`: `NEW`, `GOOD`, `FAIR` (allocatable), `NEEDS_REPAIR`, `OUT_OF_SERVICE` (not allocatable).
+* `recoveryProjectId` is a **cross-service reference**: a plain ID column, not a foreign key, because `RecoveryProject` lives in `recovery_db`.
+
+## REST API
+
+Paths below are the service paths. Through the gateway, prefix them with **`/resources`**: for example, `GET http://localhost:8080/resources/api/equipment`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/resource-categories` | List categories with their equipment count |
+| POST | `/api/resource-categories` | Create (409 on duplicate name) |
+| GET/PUT/DELETE | `/api/resource-categories/{id}` | Read / update / delete (409 if not empty) |
+| GET | `/api/equipment?name=&categoryId=&condition=&location=&lowStock=&page=&size=&sort=` | Paginated search with filters |
+| POST | `/api/equipment` | Add equipment |
+| GET/PUT/DELETE | `/api/equipment/{id}` | Read / update / delete (409 if it has allocation history) |
+| PATCH | `/api/equipment/{id}/stock` | Adjust stock: `{"delta": 5}` delivery, `{"delta": -2}` loss |
+| GET | `/api/equipment/low-stock` | Items at or below their minimum stock |
+| GET | `/api/equipment/stats` | Dashboard: units available/allocated, per category, per condition |
+| GET | `/api/equipment/{id}/allocations` | Allocation history of one item |
+| GET | `/api/resource-allocations?equipmentId=&recoveryProjectId=&status=` | Paginated search |
+| POST | `/api/resource-allocations` | **Allocate** `{equipmentId, recoveryProjectId, quantity}` → 201 + `Location` |
+| GET/PUT | `/api/resource-allocations/{id}` | Read / change an ACTIVE allocation (stock difference reserved or released) |
+| POST | `/api/resource-allocations/{id}/return` | Equipment came back → stock released |
+| POST | `/api/resource-allocations/{id}/cancel` | Cancel → stock released |
+| DELETE | `/api/resource-allocations/{id}` | Delete a closed allocation (409 if ACTIVE) |
+| GET | `/hello` | Instance identity (shared team contract) |
+
+Errors use RFC 7807 `application/problem+json`: `400` validation (with an `errors` map per field), `404` unknown record, `409` insufficient stock / unusable equipment / conflict, `503` recovery-service unavailable.
+Behind the gateway, `Location` headers and Swagger server URLs point to `http://<gateway>/resources/...` (forwarded headers).
+
+## Allocation workflow (diagrams 15 and 16)
+
+1. *(optional)* Check the recovery project with `GET http://recovery-service/api/recovery-projects/{id}`, a REST call through Eureka with a `@LoadBalanced` `RestClient`. Enable it with `RECOVERY_VALIDATION_ENABLED=true` once recovery-service exposes that endpoint.
+2. Lock the equipment row (`SELECT … FOR UPDATE`) so concurrent requests never allocate the same units.
+3. Check the condition and the available quantity (409 `Insufficient stock` with `available` / `requested`).
+4. Reserve the stock and insert the `ResourceAllocation` in the same transaction.
+5. After commit, publish **`ResourceAllocated`** (`reverde.events`, key `resource.allocated`), plus **`LowStockDetected`** (`resource.low-stock`) when an item crosses its threshold. RabbitMQ publishing is enabled with `RESOURCE_EVENTS_ENABLED=true`; otherwise the events are logged.
+
+## Clients
+
+The Angular web app (`Frontend/web.APP`, `http://localhost:4200/#/resources`) and the Ionic mobile app
+(`Frontend/mobile.APP`, **Equipment** tab) use this API through the gateway. See `Frontend/README.md`.
+
+## Run
+
+`Backend/run-all.bat` starts PostgreSQL automatically (Docker). To run the service alone:
+
+```powershell
+cd Backend
+docker compose up -d resource-db          # PostgreSQL 16, resource_db, reverde/reverde
+cd resource-service
+.\mvnw.cmd spring-boot:run
+```
+
+Flyway creates the schema (`V1__create_resource_schema.sql`) and loads demo data (`V2__seed_demo_data.sql`).
+
+| Environment variable | Default |
+|---|---|
+| `RESOURCE_DB_URL` / `RESOURCE_DB_USER` / `RESOURCE_DB_PASSWORD` | `jdbc:postgresql://localhost:5432/resource_db` / `reverde` / `reverde` |
+| `EUREKA_URL` | `http://localhost:8761/eureka/` |
+| `RECOVERY_VALIDATION_ENABLED` | `false` |
+| `RESOURCE_EVENTS_ENABLED` | `false` (use with `docker compose --profile messaging up -d`) |
+
+## Tests
+
+```powershell
+.\mvnw.cmd test
+```
+
+24 tests run on H2 (PostgreSQL mode, same Flyway scripts): 17 API integration tests (CRUD, validation, stock rules, allocation life cycle, gateway prefix in Swagger and `Location`), 5 Mockito unit tests of the allocation rules, and the 2 shared `/hello` + OpenAPI tests.
+
+## Demo through the gateway
+
+```powershell
+Invoke-RestMethod http://localhost:8080/resources/api/equipment/stats
+Invoke-RestMethod http://localhost:8080/resources/api/resource-allocations -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":45,"quantity":3}'
+Invoke-RestMethod http://localhost:8080/resources/api/equipment/low-stock
+```

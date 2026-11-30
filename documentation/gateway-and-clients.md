@@ -26,8 +26,12 @@ The connection timeout is three seconds; the response timeout is ten seconds.
 Requests are not automatically retried, avoiding duplicate future mutations.
 
 Delivered functionality is connectivity, discovery, routing, documentation, and client workspaces.
-Domain CRUD, private PostgreSQL databases, RabbitMQ, Config Server, and Keycloak/JWT enforcement
-are still planned. The UIs display actual connectivity results, not simulated business records.
+**resource-service** additionally delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
+CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
+(see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
+(see `Frontend/README.md`). Domain CRUD for the other modules, RabbitMQ consumers,
+Config Server, and Keycloak/JWT enforcement are still planned. The UIs display actual connectivity results,
+not simulated business records.
 
 ## Route contract
 
@@ -48,7 +52,8 @@ as `GET /hello`. A future controller path `/api/incidents` is reached publicly a
 ## Start, check, and stop on Windows
 
 Requirements: JDK 17+, Python 3.10+, Node compatible with Angular 22 (Node 24.15+ in the 24.x
-line is supported), npm, and Git. Maven wrappers are included. Set `JAVA_HOME` to your JDK.
+line is supported), npm, Git, and Docker Desktop (PostgreSQL for resource-service). Maven wrappers are
+included. Set `JAVA_HOME` to your JDK. The launcher starts `resource-db` first (`-SkipDatabase` to skip).
 
 From `Backend`:
 
@@ -79,7 +84,9 @@ Gateway becomes 18080, Eureka 18761, Java business services 18081-18086, analyti
 
 Open **http://localhost:8080/swagger-ui.html**. The selector contains all seven APIs.
 Descriptions include module purpose, operation summaries, typed responses, examples, and UTC timestamps.
-Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`.
+Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, and the
+resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
+`/resources/api/resource-allocations`).
 
 Java services process forwarded host/protocol/prefix headers so generated server URLs point back
 through the gateway. Analytics uses a relative `/analytics` server when its description is requested
@@ -110,7 +117,8 @@ Web: **http://localhost:4200**. Mobile browser preview: **http://localhost:8100*
 Both clients use `shared/api.ts` and `shared/gateway-url.ts`. No business-service address is embedded
 in client code. The development proxy forwards public service prefixes to localhost:8080.
 The clients provide module selection, unchecked/loading/success/failure states, actual response
-inspection, elapsed time, connection settings, and unified Swagger access.
+inspection, elapsed time, connection settings, and unified Swagger access. The Equipment & resources module
+also opens a full business workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`.
 
 `npm run build` builds both clients. `npm test` checks shared destination construction/validation.
 For deployment configure the application's `public/config.json` before building, or use its

@@ -1,0 +1,33 @@
+# Local infrastructure for ReVerde.
+#   docker compose up -d resource-db            -> PostgreSQL for resource-service (resource_db)
+#   docker compose --profile messaging up -d    -> + RabbitMQ (management UI http://localhost:15672, guest/guest)
+services:
+  resource-db:
+    image: postgres:16-alpine
+    container_name: reverde-resource-db
+    environment:
+      POSTGRES_DB: resource_db
+      POSTGRES_USER: reverde
+      POSTGRES_PASSWORD: reverde
+    ports:
+      - "5432:5432"
+    volumes:
+      - resource-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reverde -d resource_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: reverde-rabbitmq
+    profiles: ["messaging"]
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    restart: unless-stopped
+
+volumes:
+  resource-db-data:
