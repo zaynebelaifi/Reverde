@@ -1,5 +1,5 @@
 # Local infrastructure for ReVerde.
-#   docker compose up -d resource-db            -> PostgreSQL for resource-service (resource_db)
+#   docker compose up -d resource-db fire-risk-db -> PostgreSQL for backend databases
 #   docker compose --profile messaging up -d    -> + RabbitMQ (management UI http://localhost:15672, guest/guest)
 services:
   resource-db:
@@ -20,6 +20,23 @@ services:
       retries: 10
     restart: unless-stopped
 
+  fire-risk-db:
+    image: postgres:16-alpine
+    container_name: reverde-fire-risk-db
+    environment:
+      POSTGRES_DB: fire_risk_db
+      POSTGRES_USER: fire_risk
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-fire_risk_dev}
+    ports:
+      - "5433:5432"
+    volumes:
+      - fire-risk-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fire_risk -d fire_risk_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: reverde-rabbitmq
@@ -30,4 +47,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  fire-risk-db-data:
   resource-db-data:

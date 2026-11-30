@@ -24,6 +24,8 @@
   </header>
   @if(view()==='resources'){
    <section class="page"><app-resource-workspace></app-resource-workspace></section>
+  } @else if(view()==='fire-risk'){
+   <section class="page"><app-fire-risk-workspace></app-fire-risk-workspace></section>
   } @else if(view()==='recovery'){
    <section class="page recovery-page">
     <section class="recovery-workspace" aria-label="Recovery database workspace">

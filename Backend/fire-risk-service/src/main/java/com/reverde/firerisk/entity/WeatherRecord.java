@@ -1,0 +1,46 @@
+package com.reverde.firerisk.entity;
+
+import jakarta.persistence.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+
+@Entity
+@Table(name = "weather_records")
+public class WeatherRecord {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 120)
+    private String forestZone;
+
+    @Column(nullable = false, precision = 6, scale = 2)
+    private BigDecimal temperatureCelsius;
+
+    @Column(nullable = false, precision = 5, scale = 2)
+    private BigDecimal humidityPercent;
+
+    @Column(nullable = false, precision = 7, scale = 2)
+    private BigDecimal windSpeedKph;
+
+    @Column(nullable = false, precision = 8, scale = 2)
+    private BigDecimal rainfallMm;
+
+    @Column(nullable = false)
+    private Instant recordedAt;
+
+    public WeatherRecord() {}
+
+    public Long getId() { return id; }
+    public String getForestZone() { return forestZone; }
+    public void setForestZone(String forestZone) { this.forestZone = forestZone; }
+    public BigDecimal getTemperatureCelsius() { return temperatureCelsius; }
+    public void setTemperatureCelsius(BigDecimal temperatureCelsius) { this.temperatureCelsius = temperatureCelsius; }
+    public BigDecimal getHumidityPercent() { return humidityPercent; }
+    public void setHumidityPercent(BigDecimal humidityPercent) { this.humidityPercent = humidityPercent; }
+    public BigDecimal getWindSpeedKph() { return windSpeedKph; }
+    public void setWindSpeedKph(BigDecimal windSpeedKph) { this.windSpeedKph = windSpeedKph; }
+    public BigDecimal getRainfallMm() { return rainfallMm; }
+    public void setRainfallMm(BigDecimal rainfallMm) { this.rainfallMm = rainfallMm; }
+    public Instant getRecordedAt() { return recordedAt; }
+    public void setRecordedAt(Instant recordedAt) { this.recordedAt = recordedAt; }
+}

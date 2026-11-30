@@ -7,7 +7,7 @@ Angular is the client framework selected for this increment; older diagrams ment
 
 ```mermaid
 flowchart LR
-  W[Angular web.APP] --> G[Gateway :8080]
+  W[Angular web.APP] --> G[Gateway :18080]
   M[Ionic Angular / Capacitor mobile.APP] --> G
   G <-->|discovery| E[Eureka :8761]
   G --> F[Forest :8081]
@@ -26,10 +26,11 @@ The connection timeout is three seconds; the response timeout is ten seconds.
 Requests are not automatically retried, avoiding duplicate future mutations.
 
 Delivered functionality is connectivity, discovery, routing, documentation, and client workspaces.
-**resource-service** additionally delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
+**resource-service** delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
 CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
 (see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
-(see `Frontend/README.md`). Domain CRUD for the other modules, RabbitMQ consumers,
+(see `Frontend/README.md`). **fire-risk-service** delivers PostgreSQL-backed weather records, risk assessments,
+and score thresholds, with a web workspace at `#/fire-risk`. Domain CRUD for the other modules, RabbitMQ consumers,
 Config Server, and Keycloak/JWT enforcement are still planned. The UIs display actual connectivity results,
 not simulated business records.
 
@@ -82,7 +83,7 @@ Gateway becomes 18080, Eureka 18761, Java business services 18081-18086, analyti
 
 ## Swagger and Postman
 
-Open **http://localhost:8080/swagger-ui.html**. The selector contains all seven APIs.
+Open **http://localhost:18080/swagger-ui.html**. The selector contains all seven APIs.
 Descriptions include module purpose, operation summaries, typed responses, examples, and UTC timestamps.
 Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, and the
 resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
@@ -96,7 +97,7 @@ Import `postman/Reverde-Gateway.postman_collection.json`, set the `gateway` coll
 and run its seven requests. Each checks HTTP status and destination service identity.
 
 Portable, generated OpenAPI snapshots are included under `documentation/openapi/`. Regenerate
-them from a running stack with `Backend/scripts/Export-OpenApi.ps1 -Gateway http://localhost:8080`.
+them from a running stack with `Backend/scripts/Export-OpenApi.ps1 -Gateway http://localhost:18080`.
 Their server paths are relative to the gateway origin; runtime Swagger remains authoritative.
 
 Every gateway request receives an `X-Request-Id`. Valid client IDs are preserved and forwarded;
@@ -115,10 +116,11 @@ npm run start:mobile
 
 Web: **http://localhost:4200**. Mobile browser preview: **http://localhost:8100**.
 Both clients use `shared/api.ts` and `shared/gateway-url.ts`. No business-service address is embedded
-in client code. The development proxy forwards public service prefixes to localhost:8080.
+in client code. The development proxy forwards public service prefixes to localhost:18080.
 The clients provide module selection, unchecked/loading/success/failure states, actual response
-inspection, elapsed time, connection settings, and unified Swagger access. The Equipment & resources module
-also opens a full business workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`.
+inspection, elapsed time, connection settings, and unified Swagger access. Equipment & resources opens a full business
+workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`; Fire Risk & Weather opens a
+web workspace at `#/fire-risk` built on `shared/fire-risk-api.ts`.
 
 `npm run build` builds both clients. `npm test` checks shared destination construction/validation.
 For deployment configure the application's `public/config.json` before building, or use its
@@ -137,8 +139,8 @@ npm run mobile:android
 ```
 
 APK compilation requires Android Studio/SDK and the JDK required by the generated Gradle project.
-Android emulator default: `http://10.0.2.2:8080`. On a physical phone, use the computer's LAN gateway
-address (for example `http://192.168.1.20:8080`), allow the port through the host firewall, and connect
+Android emulator default: `http://10.0.2.2:18080`. On a physical phone, use the computer's LAN gateway
+address (for example `http://192.168.1.20:18080`), allow the port through the host firewall, and connect
 both devices to the same network. Device `localhost` refers to the device itself.
 The Android shell permits HTTP for local workshop use. Use HTTPS and disable `server.cleartext`
 for a release. To generate iOS source, run `npx cap add ios` in `mobile.APP`; iOS builds require macOS/Xcode.
@@ -149,7 +151,7 @@ for a release. To generate iOS source, run `npx cap add ios` in `mobile.APP`; iO
 |---|---|---|
 | `EUREKA_URL` | Gateway and services | `http://localhost:8761/eureka/` |
 | `SERVER_PORT` | Business services | Per-service default |
-| `GATEWAY_PORT` | Gateway | 8080 |
+| `GATEWAY_PORT` | Gateway | 18080 |
 | `SERVICE_HOST` | Registration | localhost; change for distributed/container hosts |
 | `SERVICE_IP` | Python registration | 127.0.0.1; change alongside host when distributed |
 | `EUREKA_ENABLED` | Python | true; false for offline tests |
@@ -173,7 +175,7 @@ After registry refresh both instances should appear under INCIDENT-SERVICE. Repe
 requests report the actual responding port:
 
 ```powershell
-1..8 | ForEach-Object { (Invoke-RestMethod http://localhost:8080/incidents/hello).port }
+1..8 | ForEach-Object { (Invoke-RestMethod http://localhost:18080/incidents/hello).port }
 ```
 
 Alternatively, `Backend/scripts/Test-LoadBalancing.ps1` launches a temporary replica, verifies
