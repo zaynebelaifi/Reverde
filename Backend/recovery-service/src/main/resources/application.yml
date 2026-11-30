@@ -4,6 +4,16 @@ server:
 spring:
   application:
     name: recovery-service
+  datasource:
+    url: ${RECOVERY_DB_URL:jdbc:postgresql://localhost:5432/recovery_db}
+    username: ${RECOVERY_DB_USERNAME:recovery_app}
+    password: ${RECOVERY_DB_PASSWORD:recovery}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
 eureka:
   client:
     service-url:
