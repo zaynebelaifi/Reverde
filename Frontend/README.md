@@ -19,7 +19,7 @@ They inspect actual connectivity and responses for every module.
 
 Equipment & resources and Fire incidents have dedicated workspaces in both clients.
 Fire Risk & Weather and Recovery have web workspaces. Each uses a typed API client
-through the gateway; the shared incident component is reused by web and mobile.
+through the gateway. Incident pages live in each app, while the API client and models remain shared.
 
 | Client | Where | Features |
 |---|---|---|
@@ -47,7 +47,8 @@ See [the integration guide](../documentation/gateway-and-clients.md) for configu
 
 Web: sidebar **Fire incidents**, the overview module card, or
 `http://localhost:4200/#/incidents`. Mobile: the **Incidents** bottom tab or the module card.
-Both use the same responsive Angular workspace and typed API client, always through
+Web UI files are in `web.APP/src/incidents/`; mobile UI files are in `mobile.APP/src/incidents/`.
+Both reuse `shared/incident-api.ts` and `shared/incident-model.ts`, always through
 the gateway's `/incidents` prefix.
 
 - Dashboard counts by status, recent reports, and recent assessments.

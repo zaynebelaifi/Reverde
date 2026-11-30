@@ -1,22 +1,22 @@
 import { Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { GatewayApi } from '../api';
-import { IncidentApi } from '../incident-api';
+import { GatewayApi } from '../../../shared/api';
+import { IncidentApi } from '../../../shared/incident-api';
 import {
   AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentStatus,
   assessmentValidation, filterIncidents, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
-} from '../incident-model';
+} from '../../../shared/incident-model';
 
 type Tab = 'dashboard' | 'incidents' | 'assessments';
 type Dialog = { kind: 'incident'; id: number | null } | { kind: 'assessment'; id: number | null } |
   { kind: 'details'; id: number } | { kind: 'confirm'; title: string; message: string; action: string; danger: boolean; run: () => Promise<unknown>; success: string };
 
 @Component({
-  selector: 'app-incident-workspace', standalone: true, imports: [CommonModule, FormsModule],
-  templateUrl: './incident-workspace.html', styleUrl: './incident-workspace.css'
+  selector: 'app-field-incidents', standalone: true, imports: [CommonModule, FormsModule],
+  templateUrl: './field-incidents.html', styleUrl: './field-incidents.css'
 })
-export class IncidentWorkspace implements OnInit, OnDestroy {
+export class FieldIncidents implements OnInit, OnDestroy {
   private readonly api = inject(IncidentApi);
   private readonly gateway = inject(GatewayApi);
   readonly modal = viewChild<ElementRef<HTMLDialogElement>>('modal');

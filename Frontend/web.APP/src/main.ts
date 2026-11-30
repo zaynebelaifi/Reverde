@@ -7,7 +7,7 @@ import { GatewayApi, ModuleInfo } from '../../shared/api';
 import { FireRiskWorkspace } from './fire-risk/fire-risk-workspace';
 import { PlantingRecord, RecoveryApi, RecoveryProject } from './recovery-api';
 import { ResourceWorkspace } from './resources/resource-workspace';
-import { IncidentWorkspace } from '../../shared/incidents/incident-workspace';
+import { IncidentWorkspace } from './incidents/incident-workspace';
 
 type View = 'overview' | 'recovery' | 'resources' | 'fire-risk' | 'incidents';
 /** Modules that already ship a business workspace, keyed by service id. */

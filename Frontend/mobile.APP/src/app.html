@@ -7,7 +7,7 @@
  @if(selected();as module){<ion-card class="response-card"><ion-card-content><div class="mobile-eyebrow">{{module.title}}</div><p><code>GET /{{module.prefix}}/hello</code></p>@if(api.result(module).body){<pre>{{api.result(module).body | json}}</pre>}@else if(api.result(module).error){<p role="alert">{{api.result(module).error}}</p>}@else{<p>Sending request…</p>}<ion-button fill="outline" size="small" (click)="api.probe(module)" [disabled]="api.result(module).state==='loading'">Check again</ion-button>@if(hasWorkspace(module)){<ion-button size="small" (click)="openWorkspace(module)">Open workspace ›</ion-button>}</ion-card-content></ion-card>}
  </div>
  }@else if(tab()==='incidents'){
- <div class="incident-mobile-page"><app-incident-workspace></app-incident-workspace></div>
+ <div class="incident-mobile-page"><app-field-incidents></app-field-incidents></div>
  }@else if(tab()==='resources'){
  <app-field-resources></app-field-resources>
  }@else{
