@@ -22,12 +22,12 @@ class IncidentTests {
 
     @Test void documentsTypedResponsesAndGatewayServer() throws Exception {
         mockMvc.perform(get("/v3/api-docs")
-                .header("X-Forwarded-Host", "localhost:8080")
+                .header("X-Forwarded-Host", "localhost:18080")
                 .header("X-Forwarded-Proto", "http")
                 .header("X-Forwarded-Prefix", "/incidents"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.paths['/hello'].get.summary").isNotEmpty())
             .andExpect(jsonPath("$.components.schemas.ServiceIdentity.properties.port.type").value("integer"))
-            .andExpect(jsonPath("$.servers[0].url").value("http://localhost:8080/incidents"));
+            .andExpect(jsonPath("$.servers[0].url").value("http://localhost:18080/incidents"));
     }
 }

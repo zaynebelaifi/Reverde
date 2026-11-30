@@ -17,7 +17,7 @@ class App implements OnInit {
  address='';
  async ngOnInit(){
   const native=Capacitor.isNativePlatform();
-  const fallback=native?(Capacitor.getPlatform()==='android'?'http://10.0.2.2:8080':'http://localhost:8080'):'';
+  const fallback=native?(Capacitor.getPlatform()==='android'?'http://10.0.2.2:18080':'http://localhost:18080'):'';
   await this.api.configure(fallback);this.address=this.api.base();
  }
  save(){this.api.setBase(this.address);}

@@ -33,11 +33,11 @@ class ResourceApiIntegrationTests {
     @Test
     void documentsBusinessEndpointsBehindTheGatewayPrefix() throws Exception {
         mvc.perform(get("/v3/api-docs")
-                        .header("X-Forwarded-Host", "localhost:8080")
+                        .header("X-Forwarded-Host", "localhost:18080")
                         .header("X-Forwarded-Proto", "http")
                         .header("X-Forwarded-Prefix", "/resources"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.servers[0].url").value("http://localhost:8080/resources"))
+                .andExpect(jsonPath("$.servers[0].url").value("http://localhost:18080/resources"))
                 .andExpect(jsonPath("$.paths['/api/equipment'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/resource-allocations'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/resource-categories'].get").exists());
@@ -46,13 +46,13 @@ class ResourceApiIntegrationTests {
     @Test
     void locationHeaderPointsToTheGateway() throws Exception {
         mvc.perform(post("/api/resource-categories").contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Forwarded-Host", "localhost:8080")
+                        .header("X-Forwarded-Host", "localhost:18080")
                         .header("X-Forwarded-Proto", "http")
                         .header("X-Forwarded-Prefix", "/resources")
                         .content("{\"name\":\"Gateway check\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location",
-                        containsString("http://localhost:8080/resources/api/resource-categories/")));
+                        containsString("http://localhost:18080/resources/api/resource-categories/")));
     }
 
     // ---------- categories ----------

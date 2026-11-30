@@ -21,7 +21,7 @@ ResourceCategory 1 ──── 0..* Equipment 1 ──── 0..* ResourceAlloc
 
 ## REST API
 
-Paths below are the service paths. Through the gateway, prefix them with **`/resources`**: for example, `GET http://localhost:8080/resources/api/equipment`.
+Paths below are the service paths. Through the gateway, prefix them with **`/resources`**: for example, `GET http://localhost:18080/resources/api/equipment`.
 
 | Method | Path | Description |
 |---|---|---|
@@ -90,7 +90,7 @@ Flyway creates the schema (`V1__create_resource_schema.sql`) and loads demo data
 ## Demo through the gateway
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/resources/api/equipment/stats
-Invoke-RestMethod http://localhost:8080/resources/api/resource-allocations -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":45,"quantity":3}'
-Invoke-RestMethod http://localhost:8080/resources/api/equipment/low-stock
+Invoke-RestMethod http://localhost:18080/resources/api/equipment/stats
+Invoke-RestMethod http://localhost:18080/resources/api/resource-allocations -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":45,"quantity":3}'
+Invoke-RestMethod http://localhost:18080/resources/api/equipment/low-stock
 ```
