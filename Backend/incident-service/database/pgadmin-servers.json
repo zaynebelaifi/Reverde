@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Reverde Incident",
+      "Group": "Reverde",
+      "Host": "host.docker.internal",
+      "Port": 5432,
+      "MaintenanceDB": "incident_db",
+      "Username": "incident_app",
+      "SSLMode": "prefer"
+    }
+  }
+}

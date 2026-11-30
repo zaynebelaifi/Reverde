@@ -29,10 +29,13 @@ Delivered functionality is connectivity, discovery, routing, documentation, and 
 **resource-service** delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
 CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
 (see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
-(see `Frontend/README.md`). **fire-risk-service** delivers PostgreSQL-backed weather records, risk assessments,
-and score thresholds, with a web workspace at `#/fire-risk`. Domain CRUD for the other modules, RabbitMQ consumers,
-Config Server, and Keycloak/JWT enforcement are still planned. The UIs display actual connectivity results,
-not simulated business records.
+(see `Frontend/README.md`). **fire-risk-service** delivers PostgreSQL-backed weather records,
+risk assessments, and score thresholds, with a web workspace at `#/fire-risk`.
+**incident-service** delivers incident and damage-assessment CRUD, Reported → Verified → Closed
+status transitions, its separate `incident_db` database, and its own workspace in both clients.
+**recovery-service** exposes its projects and planting API with a web workspace at `#/recovery`.
+Remaining module workspaces, RabbitMQ consumers, Config Server, and Keycloak/JWT enforcement
+are still planned. The UIs display actual API responses, not simulated business records.
 
 ## Route contract
 
@@ -79,7 +82,8 @@ For isolated verification without disturbing default ports:
 ./stop-all.bat -PortOffset 10000
 ```
 
-Gateway becomes 18080, Eureka 18761, Java business services 18081-18086, analytics 18090.
+Gateway normally uses 18080. With `-PortOffset 10000`, it becomes 28080;
+Eureka becomes 18761, Java business services 18081-18086, and analytics 18090.
 
 ## Swagger and Postman
 
@@ -87,7 +91,8 @@ Open **http://localhost:18080/swagger-ui.html**. The selector contains all seven
 Descriptions include module purpose, operation summaries, typed responses, examples, and UTC timestamps.
 Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, and the
 resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
-`/resources/api/resource-allocations`).
+`/resources/api/resource-allocations`), incident CRUD (`/incidents/fire-incidents`,
+`/incidents/damage-assessments`), and recovery project/planting operations.
 
 Java services process forwarded host/protocol/prefix headers so generated server URLs point back
 through the gateway. Analytics uses a relative `/analytics` server when its description is requested
@@ -120,7 +125,9 @@ in client code. The development proxy forwards public service prefixes to localh
 The clients provide module selection, unchecked/loading/success/failure states, actual response
 inspection, elapsed time, connection settings, and unified Swagger access. Equipment & resources opens a full business
 workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`; Fire Risk & Weather opens a
-web workspace at `#/fire-risk` built on `shared/fire-risk-api.ts`.
+web workspace at `#/fire-risk` built on `shared/fire-risk-api.ts`. Fire incidents opens
+`#/incidents` (mobile **Incidents** tab) using `shared/incident-api.ts`; Recovery opens
+`#/recovery` using `web.APP/src/recovery-api.ts`.
 
 `npm run build` builds both clients. `npm test` checks shared destination construction/validation.
 For deployment configure the application's `public/config.json` before building, or use its

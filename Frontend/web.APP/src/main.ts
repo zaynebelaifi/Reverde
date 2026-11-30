@@ -7,19 +7,21 @@ import { GatewayApi, ModuleInfo } from '../../shared/api';
 import { FireRiskWorkspace } from './fire-risk/fire-risk-workspace';
 import { PlantingRecord, RecoveryApi, RecoveryProject } from './recovery-api';
 import { ResourceWorkspace } from './resources/resource-workspace';
+import { IncidentWorkspace } from './incidents/incident-workspace';
 
-type View = 'overview' | 'recovery' | 'resources' | 'fire-risk';
+type View = 'overview' | 'recovery' | 'resources' | 'fire-risk' | 'incidents';
 /** Modules that already ship a business workspace, keyed by service id. */
 const WORKSPACES: Record<string, View> = {
   'fire-risk-service': 'fire-risk',
   'recovery-service': 'recovery',
-  'resource-service': 'resources'
+  'resource-service': 'resources',
+  'incident-service': 'incidents'
 };
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, FireRiskWorkspace, ResourceWorkspace],
+  imports: [CommonModule, FormsModule, FireRiskWorkspace, ResourceWorkspace, IncidentWorkspace],
   templateUrl: './app.html'
 })
 class App implements OnInit {

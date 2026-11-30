@@ -1,0 +1,99 @@
+<section class="iw" aria-label="Fire incident workspace" [attr.aria-busy]="loading()">
+  <header class="iw-head">
+    <div><div class="eyebrow">FOREST OPERATIONS · INCIDENT MANAGEMENT</div><h1>Fire incidents<span>Every report. A step toward recovery.</span></h1><p class="intro">Record forest fires, verify reports, and document their impact.<br>Keep incidents and damage assessments together in one place.</p></div>
+    <div class="head-actions"><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="createIncident()">+ Report incident</button></div>
+  </header>
+  <nav class="iw-tabs" aria-label="Incident views">
+    <button [class.active]="tab()==='dashboard'" [attr.aria-current]="tab()==='dashboard' ? 'page' : null" (click)="open('dashboard')">Dashboard</button>
+    <button [class.active]="tab()==='incidents'" [attr.aria-current]="tab()==='incidents' ? 'page' : null" (click)="open('incidents')">Incidents <span>{{incidents().length}}</span></button>
+    <button [class.active]="tab()==='assessments'" [attr.aria-current]="tab()==='assessments' ? 'page' : null" (click)="open('assessments')">Damage assessments <span>{{assessments().length}}</span></button>
+  </nav>
+  @if(loadError()){<div class="alert" role="alert"><strong>Could not refresh incidents.</strong> {{loadError()}} <button class="link" (click)="refresh()">Try again</button></div>}
+  @if(!loaded() && loading()){<div class="loading-state" role="status"><span class="spinner"></span>Loading incident records…</div>}
+  @if(loaded()){
+    @if(tab()==='dashboard'){
+      <div class="kpis">
+        <button class="kpi" (click)="showStatus('')"><span>Total incidents</span><strong>{{incidents().length}}</strong><small>All recorded forest fires ↗</small></button>
+        <button class="kpi reported-card" (click)="showStatus('REPORTED')"><span>Reported</span><strong>{{counts().REPORTED}}</strong><small>Awaiting verification ↗</small></button>
+        <button class="kpi" (click)="showStatus('VERIFIED')"><span>Verified</span><strong>{{counts().VERIFIED}}</strong><small>Confirmed incidents ↗</small></button>
+        <button class="kpi" (click)="showStatus('CLOSED')"><span>Closed</span><strong>{{counts().CLOSED}}</strong><small>Completed incident records ↗</small></button>
+      </div>
+      <div class="dashboard-grid">
+        <article class="panel"><header><div><span class="eyebrow">LATEST REPORTS</span><h2>Recent incidents</h2></div><button class="link" (click)="showStatus('')">View all →</button></header>
+          @for(item of recent();track item.id){<button class="incident-row" (click)="showDetails(item.id)"><span class="fire-icon" aria-hidden="true">↟</span><span class="row-copy"><strong>Incident #{{item.id}}</strong><small>Forest zone #{{item.forestZoneId}} · {{item.fireDate | date:'mediumDate'}}</small></span><span class="badge {{item.status.toLowerCase()}}">{{label(item.status)}}</span><span class="arrow">›</span></button>}
+          @empty{<div class="empty"><span class="empty-symbol">↟</span><h3>No incidents recorded</h3><p>Report a forest fire to begin tracking its status and impact.</p><button class="primary" (click)="createIncident()">Report first incident</button></div>}
+        </article>
+        <article class="panel"><header><div><span class="eyebrow">DOCUMENTING THE IMPACT</span><h2>Damage assessments</h2></div><span class="total-pill">{{assessments().length}} recorded</span></header>
+          @for(item of recentAssessments();track item.id){<div class="assessment-summary"><div><button class="link" (click)="showDetails(item.incidentId)">Incident #{{item.incidentId}}</button><strong>{{item.burnedAreaHa | number:'1.0-2'}} <small>ha assessed</small></strong></div><span class="badge {{severityTone(item.severity)}}">{{item.severity}}</span><button class="text-action" (click)="editAssessment(item)" [attr.aria-label]="'Edit assessment '+item.id">Edit</button></div>}
+          @empty{<div class="empty compact"><span class="empty-symbol">◎</span><h3>Understand the impact</h3><p>Record burned area, severity, and field notes for a reported incident.</p></div>}
+          <div class="panel-bottom"><button class="secondary" (click)="open('assessments')">Manage assessments →</button></div>
+        </article>
+      </div>
+      <div class="workflow"><span class="workflow-label">INCIDENT WORKFLOW</span><span class="badge reported">Reported</span><span aria-hidden="true">→</span><span class="badge verified">Verified</span><span aria-hidden="true">→</span><span class="badge closed">Closed</span><p>Verify a report before closing the incident.</p></div>
+    }
+    @if(tab()==='incidents'){
+      <div class="section-head"><div><h2>Incident register</h2><p class="muted">{{filtered().length}} of {{incidents().length}} incidents · select a report to see its assessments</p></div><button class="primary" (click)="createIncident()">+ Report incident</button></div>
+      <div class="toolbar">
+        <label class="search-label"><span>Search incidents</span><input type="search" placeholder="Incident ID or forest zone…" [ngModel]="filters().query" (ngModelChange)="setFilters({query:$event})"></label>
+        <label><span>Status</span><select [ngModel]="filters().status" (ngModelChange)="setFilters({status:$event})"><option value="">All statuses</option>@for(status of statuses;track status){<option [value]="status">{{label(status)}}</option>}</select></label>
+        <label><span>From</span><input type="date" [ngModel]="filters().from" (ngModelChange)="setFilters({from:$event})" [max]="filters().to || today"></label>
+        <label><span>To</span><input type="date" [ngModel]="filters().to" (ngModelChange)="setFilters({to:$event})" [min]="filters().from" [max]="today"></label>
+        <label><span>Sort by</span><select [ngModel]="filters().sort" (ngModelChange)="setFilters({sort:$event})"><option value="newest">Newest fire date</option><option value="oldest">Oldest fire date</option></select></label><button class="link reset" (click)="resetFilters()">Reset</button>
+      </div>
+      <article class="panel flush">
+        @if(rows().length){<div class="table-wrap"><table><thead><tr><th>Incident</th><th>Fire date</th><th>Location</th><th>Status</th><th>Assessments</th><th class="actions-column">Actions</th></tr></thead><tbody>
+          @for(item of rows();track item.id){<tr><td><button class="record-link" (click)="showDetails(item.id)">Incident #{{item.id}}</button><small>Forest zone #{{item.forestZoneId}}</small></td><td>{{item.fireDate | date:'mediumDate'}}</td><td class="coordinates">{{item.latitude | number:'1.2-4'}}, {{item.longitude | number:'1.2-4'}}</td><td><span class="badge {{item.status.toLowerCase()}}">{{label(item.status)}}</span></td><td><button class="count-button" (click)="showDetails(item.id)">{{countAssessments(item.id)}} assessments</button></td><td><div class="row-actions"><button class="text-action" (click)="showDetails(item.id)" [attr.aria-label]="'View incident '+item.id">View</button><button class="text-action" (click)="editIncident(item)" [attr.aria-label]="'Edit incident '+item.id">Edit</button><button class="text-action danger-text" (click)="deleteIncident(item)" [disabled]="countAssessments(item.id)>0" [title]="countAssessments(item.id)>0 ? 'Remove linked assessments first' : 'Delete incident'" [attr.aria-label]="'Delete incident '+item.id">Delete</button></div></td></tr>}
+        </tbody></table></div><div class="pager"><span>Page {{page()+1}} of {{pageCount()}} · {{filtered().length}} records</span><div><button class="secondary small" (click)="page.set(page()-1)" [disabled]="page()===0">← Previous</button><button class="secondary small" (click)="page.set(page()+1)" [disabled]="page()+1>=pageCount()">Next →</button></div></div>}
+        @else{<div class="empty"><span class="empty-symbol">⌕</span><h3>{{incidents().length ? 'No incidents match these filters' : 'Your incident register starts here'}}</h3><p>{{incidents().length ? 'Try another status, date range, or search.' : 'Create a report with its forest zone, date, and location.'}}</p><button class="secondary" (click)="resetFilters()">Reset filters</button><button class="primary" (click)="createIncident()">Report incident</button></div>}
+      </article>
+    }
+    @if(tab()==='assessments'){
+      <div class="section-head"><div><h2>Damage assessments</h2><p class="muted">Document burned area, severity, and observations for each incident.</p></div><button class="primary" (click)="createAssessment()" [disabled]="!incidents().length">+ Add assessment</button></div>
+      <div class="toolbar"><label class="search-label"><span>Search assessments</span><input type="search" placeholder="Search notes, severity, or ID…" [ngModel]="assessmentFilter().query" (ngModelChange)="setAssessmentFilters({query:$event})"></label><label><span>Incident</span><select [ngModel]="assessmentFilter().incidentId" (ngModelChange)="setAssessmentFilters({incidentId:$event})"><option value="">All incidents</option>@for(item of incidents();track item.id){<option [value]="item.id">Incident #{{item.id}} · zone #{{item.forestZoneId}}</option>}</select></label><label><span>Severity</span><select [ngModel]="assessmentFilter().severity" (ngModelChange)="setAssessmentFilters({severity:$event})"><option value="">All severities</option>@for(value of severities();track value){<option [value]="value">{{value}}</option>}</select></label><button class="link reset" (click)="setAssessmentFilters({query:'',incidentId:'',severity:''})">Reset</button></div>
+      <article class="panel flush">
+        @if(assessmentRows().length){<div class="table-wrap"><table><thead><tr><th>Assessment</th><th>Linked incident</th><th>Burned area</th><th>Severity</th><th>Field notes</th><th class="actions-column">Actions</th></tr></thead><tbody>
+          @for(item of assessmentRows();track item.id){<tr><td><strong>#{{item.id}}</strong></td><td><button class="record-link" (click)="showDetails(item.incidentId)">Incident #{{item.incidentId}}</button></td><td><strong>{{item.burnedAreaHa | number:'1.0-2'}}</strong> ha</td><td><span class="badge {{severityTone(item.severity)}}">{{item.severity}}</span></td><td class="notes" [title]="item.notes || ''">{{item.notes ? (item.notes | slice:0:140) : 'No notes recorded'}}{{item.notes && item.notes.length > 140 ? '…' : ''}}</td><td><div class="row-actions"><button class="text-action" (click)="editAssessment(item)" [attr.aria-label]="'Edit assessment '+item.id">Edit</button><button class="text-action danger-text" (click)="deleteAssessment(item)" [attr.aria-label]="'Delete assessment '+item.id">Delete</button></div></td></tr>}
+        </tbody></table></div><div class="pager"><span>Page {{assessmentPage()+1}} of {{assessmentPageCount()}} · {{filteredAssessments().length}} records</span><div><button class="secondary small" (click)="assessmentPage.set(assessmentPage()-1)" [disabled]="assessmentPage()===0">← Previous</button><button class="secondary small" (click)="assessmentPage.set(assessmentPage()+1)" [disabled]="assessmentPage()+1>=assessmentPageCount()">Next →</button></div></div>}
+        @else{<div class="empty"><span class="empty-symbol">◎</span><h3>{{assessments().length ? 'No matching assessments' : 'No damage assessments yet'}}</h3><p>{{incidents().length ? 'Record the impact of an incident, including burned area and severity.' : 'Report an incident first, then add its damage assessment.'}}</p>@if(incidents().length){<button class="primary" (click)="createAssessment()">Add assessment</button>}@else{<button class="primary" (click)="createIncident()">Report incident</button>}</div>}
+      </article>
+    }
+  }
+  <dialog #modal (cancel)="close($event)" (click)="backdrop($event)" aria-labelledby="incident-dialog-title">
+    @if(dialog();as d){<section class="dialog-content"><button type="button" class="close-button" (click)="close()" [disabled]="saving()" aria-label="Close dialog">×</button>
+      @switch(d.kind){
+        @case('incident'){
+          <div class="eyebrow">FIRE INCIDENT RECORD</div><h2 id="incident-dialog-title">{{d.id===null ? 'Report a fire incident' : 'Edit incident #'+d.id}}</h2><p class="muted">{{d.id===null ? 'New reports start with Reported status. Verify the incident after review.' : 'Update the location and date. Status changes are handled separately.'}}</p>
+          <form #incidentNgForm="ngForm" (ngSubmit)="saveIncident(d.id)"><div class="fields">
+            <label>Forest zone ID <span class="required">*</span><input name="forestZoneId" type="number" min="1" step="1" required [(ngModel)]="incidentForm.forestZoneId" placeholder="e.g. 12"><small>The identifier of the affected forest zone.</small></label>
+            <label>Fire date <span class="required">*</span><input name="fireDate" type="date" required [max]="today" [(ngModel)]="incidentForm.fireDate"><small>Choose today or an earlier date.</small></label>
+            <label>Latitude <span class="required">*</span><input name="latitude" type="number" min="-90" max="90" step="any" required [(ngModel)]="incidentForm.latitude" placeholder="e.g. 36.8065"><small>Between −90 and 90.</small></label>
+            <label>Longitude <span class="required">*</span><input name="longitude" type="number" min="-180" max="180" step="any" required [(ngModel)]="incidentForm.longitude" placeholder="e.g. 10.1815"><small>Between −180 and 180.</small></label>
+          </div>@if(formError()){<p class="form-error" role="alert">{{formError()}}</p>}<div class="modal-actions"><button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancel</button><button class="primary" type="submit" [disabled]="incidentNgForm.invalid || saving()">{{saving() ? 'Saving…' : d.id===null ? 'Report incident' : 'Save changes'}}</button></div></form>
+        }
+        @case('assessment'){
+          <div class="eyebrow">DAMAGE ASSESSMENT</div><h2 id="incident-dialog-title">{{d.id===null ? 'Record a damage assessment' : 'Edit assessment #'+d.id}}</h2><p class="muted">Document the impact observed at the incident location.</p>
+          <form #assessmentNgForm="ngForm" (ngSubmit)="saveAssessment(d.id)"><div class="fields">
+            <label class="full">Linked incident <span class="required">*</span><select name="incidentId" required [(ngModel)]="assessmentForm.incidentId"><option [ngValue]="null" disabled>Select an incident</option>@for(item of incidents();track item.id){<option [ngValue]="item.id">Incident #{{item.id}} · forest zone #{{item.forestZoneId}} · {{item.fireDate}}</option>}</select></label>
+            <label>Burned area (hectares) <span class="required">*</span><input name="burnedAreaHa" type="number" min="0" step="any" required [(ngModel)]="assessmentForm.burnedAreaHa" placeholder="e.g. 12.5"><small>Zero or greater. One hectare = 10,000 m².</small></label>
+            <label>Severity <span class="required">*</span><input name="severity" required pattern=".*\S.*" maxlength="255" list="incident-severities" [(ngModel)]="assessmentForm.severity" placeholder="e.g. HIGH"><datalist id="incident-severities"><option value="LOW"></option><option value="MODERATE"></option><option value="HIGH"></option><option value="CRITICAL"></option></datalist><small>Choose a suggestion or enter a severity.</small></label>
+            <label class="full">Field notes<textarea name="notes" rows="4" maxlength="4000" [(ngModel)]="assessmentForm.notes" placeholder="Describe the affected vegetation, site conditions, and observed damage…"></textarea><small>{{assessmentForm.notes.length}} / 4,000 characters</small></label>
+          </div>@if(formError()){<p class="form-error" role="alert">{{formError()}}</p>}<div class="modal-actions"><button type="button" class="secondary" (click)="close()" [disabled]="saving()">Cancel</button><button class="primary" type="submit" [disabled]="assessmentNgForm.invalid || saving()">{{saving() ? 'Saving…' : d.id===null ? 'Save assessment' : 'Save changes'}}</button></div></form>
+        }
+        @case('details'){
+          @if(detail();as item){<div class="eyebrow">INCIDENT DETAILS</div><h2 id="incident-dialog-title">Fire incident #{{item.id}}</h2><div class="detail-status"><span class="badge {{item.status.toLowerCase()}}">{{label(item.status)}}</span><span class="muted">{{item.fireDate | date:'longDate'}}</span></div>
+            <dl class="detail-grid"><div><dt>Forest zone</dt><dd>#{{item.forestZoneId}}</dd></div><div><dt>Fire date</dt><dd>{{item.fireDate | date:'mediumDate'}}</dd></div><div><dt>Latitude</dt><dd>{{item.latitude}}</dd></div><div><dt>Longitude</dt><dd>{{item.longitude}}</dd></div></dl>
+            <div class="detail-actions"><button class="secondary" (click)="editIncident(item)">Edit incident</button>@if(nextStatus(item.status)){<button class="primary" (click)="changeStatus(item)">{{item.status==='REPORTED' ? 'Verify incident' : 'Close incident'}}</button>}<a class="map-link" [href]="mapLink(item)" target="_blank" rel="noopener noreferrer">View location ↗</a></div>
+            <div class="detail-section"><header><div><h3>Damage assessments</h3><span class="muted">{{detailAssessments().length}} linked to this incident</span></div><button class="secondary small" (click)="createAssessment(item.id)">+ Add assessment</button></header>
+              @for(assessment of detailAssessments();track assessment.id){<article class="detail-assessment"><div class="assessment-title"><strong>Assessment #{{assessment.id}}</strong><span class="badge {{severityTone(assessment.severity)}}">{{assessment.severity}}</span></div><p class="area">{{assessment.burnedAreaHa | number:'1.0-2'}} <small>hectares burned</small></p><p class="detail-notes">{{assessment.notes || 'No field notes recorded.'}}</p><div class="row-actions"><button class="text-action" (click)="editAssessment(assessment)">Edit assessment</button><button class="text-action danger-text" (click)="deleteAssessment(assessment)">Delete assessment</button></div></article>}
+              @empty{<p class="empty-inline">No assessment has been added. Record burned area and severity after the site review.</p>}
+            </div><div class="detail-delete"><p class="muted">{{detailAssessments().length ? 'Remove the linked assessments before deleting this incident.' : 'Delete this incident only if the report should be permanently removed.'}}</p><button class="text-action danger-text" (click)="deleteIncident(item)" [disabled]="detailAssessments().length>0">Delete incident</button></div>
+          }
+        }
+        @case('confirm'){
+          <div class="eyebrow">{{d.danger ? 'PERMANENT ACTION' : 'UPDATE INCIDENT STATUS'}}</div><h2 id="incident-dialog-title">{{d.title}}</h2><p class="confirm-message">{{d.message}}</p>@if(formError()){<p class="form-error" role="alert">{{formError()}}</p>}<div class="modal-actions"><button class="secondary" (click)="close()" [disabled]="saving()">Cancel</button><button class="primary" [class.danger-button]="d.danger" (click)="confirm(d)" [disabled]="saving()">{{saving() ? 'Working…' : d.action}}</button></div>
+        }
+      }
+    </section>}
+  </dialog>
+  @if(notice();as message){<div class="toast" role="status"><span>✓</span>{{message.text}}<button (click)="notice.set(null)" aria-label="Dismiss message">×</button></div>}
+</section>

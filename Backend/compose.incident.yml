@@ -1,0 +1,62 @@
+name: reverde-incident
+services:
+  incident-db:
+    # Previous PostgreSQL 18 database retained only for rollback. Normal runs use
+    # resource-db from docker-compose.yml, with a separate incident_db database.
+    profiles: [legacy-database]
+    image: postgres:18
+    environment:
+      POSTGRES_DB: incident_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-admin-password
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - incident-postgres:/var/lib/postgresql
+      - ./incident-service/database/postgres-init.sh:/docker-entrypoint-initdb.d/10-incident.sh:ro
+    secrets:
+      - db-admin-password
+      - incident.db.password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d incident_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  incident-service:
+    build: ./incident-service
+    environment:
+      SERVER_PORT: 18083
+      INCIDENT_DB_URL: jdbc:postgresql://host.docker.internal:5432/incident_db
+      INCIDENT_DB_USER: incident_app
+      SPRING_CONFIG_IMPORT: optional:configtree:/run/secrets/
+      EUREKA_URL: http://host.docker.internal:8761/eureka/
+      SERVICE_HOST: localhost
+    secrets:
+      - incident.db.password
+    ports:
+      - "127.0.0.1:18083:18083"
+
+  pgadmin:
+    image: dpage/pgadmin4:9.11
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ela@example.com
+      PGADMIN_DEFAULT_PASSWORD_FILE: /run/secrets/pgadmin-password
+    secrets:
+      - pgadmin-password
+    ports:
+      - "127.0.0.1:5050:80"
+    volumes:
+      - incident-pgadmin:/var/lib/pgadmin
+      - ./incident-service/database/pgadmin-servers.json:/pgadmin4/servers.json:ro
+volumes:
+  incident-postgres:
+  incident-pgadmin:
+secrets:
+  db-admin-password:
+    file: ./.runtime/incident-postgres/admin-password.txt
+  incident.db.password:
+    file: ./.runtime/incident-postgres/app-password.txt
+  pgadmin-password:
+    file: ./.runtime/incident-postgres/pgadmin-password.txt
