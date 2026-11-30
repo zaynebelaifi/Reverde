@@ -25,13 +25,12 @@ Its additional cache is disabled because Eureka already caches discovery results
 The connection timeout is three seconds; the response timeout is ten seconds.
 Requests are not automatically retried, avoiding duplicate future mutations.
 
-Delivered functionality is connectivity, discovery, routing, documentation, and client workspaces.
-**resource-service** additionally delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
-CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
-(see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
-(see `Frontend/README.md`). Domain CRUD for the other modules, RabbitMQ consumers,
-Config Server, and Keycloak/JWT enforcement are still planned. The UIs display actual connectivity results,
-not simulated business records.
+Delivered functionality includes connectivity, discovery, routing, documentation, and domain workspaces.
+**forest-biodiversity-service** owns `forest_db` (Flyway) with forest zones, species, zone-species links, and
+biodiversity observations. **volunteer-service** owns `volunteer_db` with volunteer profiles, activities, and
+registrations. **resource-service** owns `resource_db` with inventory and allocations. Each implemented service
+has its own Angular web and Ionic mobile workspace. RabbitMQ consumers, Config Server, and Keycloak/JWT
+enforcement are proposed future work. The clients call these APIs through the Gateway and Eureka load balancer.
 
 ## Route contract
 
@@ -58,9 +57,9 @@ included. Set `JAVA_HOME` to your JDK. The launcher starts `resource-db` first (
 From `Backend`:
 
 ```powershell
-./run-all.bat -InstallPython
-./test-all.ps1
-./stop-all.bat
+./run-all.bat -InstallPython -PortOffset 10000
+./test-all.ps1 -PortOffset 10000
+./stop-all.bat -PortOffset 10000
 ```
 
 The launcher builds classes, resolves dependencies, starts Eureka first, then the services and
@@ -82,10 +81,12 @@ Gateway becomes 18080, Eureka 18761, Java business services 18081-18086, analyti
 
 ## Swagger and Postman
 
-Open **http://localhost:8080/swagger-ui.html**. The selector contains all seven APIs.
+Open **http://localhost:18080/swagger-ui.html**. The selector contains all seven APIs. Forest zone, species,
+observation, volunteer, activity, and registration endpoints are documented under Forest & Biodiversity and
+Volunteer Coordination.
 Descriptions include module purpose, operation summaries, typed responses, examples, and UTC timestamps.
-Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, and the
-resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
+Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, forest and volunteer
+domain APIs, and the resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
 `/resources/api/resource-allocations`).
 
 Java services process forwarded host/protocol/prefix headers so generated server URLs point back
@@ -115,10 +116,11 @@ npm run start:mobile
 
 Web: **http://localhost:4200**. Mobile browser preview: **http://localhost:8100**.
 Both clients use `shared/api.ts` and `shared/gateway-url.ts`. No business-service address is embedded
-in client code. The development proxy forwards public service prefixes to localhost:8080.
+in client code. The development proxy forwards public service prefixes to localhost:18080.
 The clients provide module selection, unchecked/loading/success/failure states, actual response
-inspection, elapsed time, connection settings, and unified Swagger access. The Equipment & resources module
-also opens a full business workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`.
+inspection, elapsed time, connection settings, and unified Swagger access. Forest, volunteer, and equipment
+modules open their own business workspaces (web `#/forests`, `#/volunteers`, `#/resources`; mobile **Forest**,
+**People**, and **Gear** tabs) built on typed clients in `shared`.
 
 `npm run build` builds both clients. `npm test` checks shared destination construction/validation.
 For deployment configure the application's `public/config.json` before building, or use its
@@ -137,8 +139,8 @@ npm run mobile:android
 ```
 
 APK compilation requires Android Studio/SDK and the JDK required by the generated Gradle project.
-Android emulator default: `http://10.0.2.2:8080`. On a physical phone, use the computer's LAN gateway
-address (for example `http://192.168.1.20:8080`), allow the port through the host firewall, and connect
+Android emulator default: `http://10.0.2.2:18080`. On a physical phone, use the computer's LAN gateway
+address (for example `http://192.168.1.20:18080`), allow the port through the host firewall, and connect
 both devices to the same network. Device `localhost` refers to the device itself.
 The Android shell permits HTTP for local workshop use. Use HTTPS and disable `server.cleartext`
 for a release. To generate iOS source, run `npx cap add ios` in `mobile.APP`; iOS builds require macOS/Xcode.

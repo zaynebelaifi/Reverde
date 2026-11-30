@@ -1,5 +1,5 @@
 # Local infrastructure for ReVerde.
-#   docker compose up -d resource-db            -> PostgreSQL for resource-service (resource_db)
+#   docker compose up -d resource-db forest-db volunteer-db recovery-db -> PostgreSQL, one database per service
 #   docker compose --profile messaging up -d    -> + RabbitMQ (management UI http://localhost:15672, guest/guest)
 services:
   resource-db:
@@ -20,6 +20,60 @@ services:
       retries: 10
     restart: unless-stopped
 
+  forest-db:
+    image: postgres:16-alpine
+    container_name: reverde-forest-db
+    environment:
+      POSTGRES_DB: forest_db
+      POSTGRES_USER: reverde
+      POSTGRES_PASSWORD: reverde
+    ports:
+      - "5433:5432"
+    volumes:
+      - forest-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reverde -d forest_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  volunteer-db:
+    image: postgres:16-alpine
+    container_name: reverde-volunteer-db
+    environment:
+      POSTGRES_DB: volunteer_db
+      POSTGRES_USER: reverde
+      POSTGRES_PASSWORD: reverde
+    ports:
+      - "5434:5432"
+    volumes:
+      - volunteer-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reverde -d volunteer_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  recovery-db:
+    image: postgres:16-alpine
+    container_name: reverde-recovery-db
+    environment:
+      POSTGRES_DB: recovery_db
+      POSTGRES_USER: recovery_app
+      POSTGRES_PASSWORD: recovery
+    ports:
+      - "5435:5432"
+    volumes:
+      - recovery-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recovery_app -d recovery_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: reverde-rabbitmq
@@ -31,3 +85,6 @@ services:
 
 volumes:
   resource-db-data:
+  forest-db-data:
+  volunteer-db-data:
+  recovery-db-data:

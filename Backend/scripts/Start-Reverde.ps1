@@ -27,15 +27,15 @@ if($InstallPython){
  if($LASTEXITCODE){throw 'Python installation failed.'}
 }
 if(!(Test-Path $python)){throw 'Initialize Python with -InstallPython.'}
-# resource-service needs its PostgreSQL database (resource_db). -SkipDatabase if you run PostgreSQL yourself on 5432.
+# Each persisted service owns its PostgreSQL database. -SkipDatabase if you run them yourself.
 if(!$SkipDatabase){
  if(!(Get-Command docker -ErrorAction SilentlyContinue)){throw 'Docker is required for the resource-service database. Start Docker Desktop or pass -SkipDatabase.'}
  # docker writes progress to stderr: do not let PowerShell treat it as an error, rely on the exit code.
  $previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
- & docker compose -f (Join-Path $backend 'docker-compose.yml') up -d --wait resource-db *> (Join-Path $runtime 'resource-db.log')
+ & docker compose -f (Join-Path $backend 'docker-compose.yml') up -d --wait resource-db forest-db volunteer-db recovery-db *> (Join-Path $runtime 'databases.log')
  $dockerExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
- if($dockerExit){throw "PostgreSQL (resource-db) did not start. Is Docker Desktop running? See $runtime/resource-db.log"}
- Write-Output 'PostgreSQL resource_db ready on 5432'
+ if($dockerExit){throw "PostgreSQL databases did not start. Is Docker Desktop running? See $runtime/databases.log"}
+ Write-Output 'PostgreSQL databases ready: resource_db (5432), forest_db (5433), volunteer_db (5434), recovery_db (5435)'
 }
 if(!$SkipBuild){foreach($definition in $definitions){
  $directory=Join-Path $backend $definition[0]

@@ -4,7 +4,7 @@ export function gatewayBase(value: string): string {
   if (!trimmed) return '';
   const url = new URL(trimmed);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
-    throw new Error('Use a gateway origin such as http://localhost:8080, without a path or credentials.');
+    throw new Error('Use a gateway origin such as http://localhost:18080, without a path or credentials.');
   }
   return url.origin;
 }
