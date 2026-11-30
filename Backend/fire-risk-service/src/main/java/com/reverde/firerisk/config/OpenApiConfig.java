@@ -11,8 +11,9 @@ public class OpenApiConfig {
     public OpenAPI customOpenAPI() {
         return new OpenAPI().info(new Info().title("Reverde | Fire Risk & Weather").version("1.0.0")
             .description("Weather observations, fire-risk assessments, and thresholds.\n\n"
-                + "Current implementation: service connectivity only. Domain CRUD, persistence, and authentication "
-                + "are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI "
-                + "to call this service through discovery and load balancing."));
+                + "This service exposes CRUD endpoints for weather records, risk assessments, and risk thresholds, "
+                + "backed by PostgreSQL. Risk scores and levels are supplied by the client; automatic risk "
+                + "calculation is not implemented. Use the centralized gateway Swagger UI to call this service "
+                + "through discovery and load balancing."));
     }
 }

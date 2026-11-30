@@ -15,18 +15,27 @@ npm run mobile:android     # Android Studio/SDK required
 Start the backend first. Both clients call the API Gateway, never individual service ports.
 They inspect actual connectivity and responses for every module.
 
-## Equipment & resources workspace (resource-service)
+## Live business workspaces
 
-The equipment business workspace is live in both clients. It talks to `resource-service` through the gateway
-prefix `/resources` with the typed client `shared/resource-api.ts` (contract and helpers in `shared/resource-model.ts`).
+Equipment & resources and Fire incidents have dedicated workspaces in both clients.
+Fire Risk & Weather and Recovery have web workspaces. Each uses a typed API client
+through the gateway; the shared incident component is reused by web and mobile.
 
 | Client | Where | Features |
 |---|---|---|
 | Web | Sidebar **Equipment & resources** or `http://localhost:4200/#/resources` | Dashboard (stock, utilisation, condition, low-stock alerts), equipment CRUD with search, filters, sorting and paging, stock adjustment, allocation history, allocation life cycle (allocate, edit, return, cancel, delete), category CRUD |
+| Web | Sidebar **Fire risk & weather** or `http://localhost:4200/#/fire-risk` | Risk dashboard, assessment CRUD, weather observation CRUD, risk-threshold CRUD, weather links from assessments |
+| Web | Sidebar **Fire incidents** or `http://localhost:4200/#/incidents` | Incident and damage-assessment CRUD, dashboard, search, filters, status workflow, and location links |
+| Web | Sidebar **Recovery & reforestation** or `http://localhost:4200/#/recovery` | Projects, project details, planting records, and live totals |
+| Mobile | Bottom tab **Incidents** | Responsive incident and damage-assessment CRUD, status actions, filters, and details |
 | Mobile | Bottom tab **Equipment** | Stock overview, search and low-stock filter, equipment details, allocate to a recovery project, record a delivery, return equipment from the field |
 
-Server rules are shown to the user as readable messages (for example `Insufficient stock: 4 units available, 10 requested.`).
-Fire incidents also has its own workspace; remaining modules show connectivity checks.
+Server rules are shown as readable messages (for example `Insufficient stock: 4 units available, 10 requested.`).
+Equipment uses `/resources` through `shared/resource-api.ts` and `shared/resource-model.ts`.
+Fire Risk uses `/fire-risk` through `shared/fire-risk-api.ts` and `shared/fire-risk-model.ts`.
+Incidents uses `/incidents` through `shared/incident-api.ts` and `shared/incident-model.ts`.
+Recovery loads projects and planting records through `/recovery` using `web.APP/src/recovery-api.ts`.
+Remaining modules show connectivity checks until their own workspace is added.
 Configure the gateway using Connection settings or each application's `public/config.json`.
 The development proxy forwards to `http://localhost:18080`, matching the current gateway.
 Android native source is included. The emulator uses 10.0.2.2:18080; a physical device needs

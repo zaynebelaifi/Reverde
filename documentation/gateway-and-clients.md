@@ -26,12 +26,14 @@ The connection timeout is three seconds; the response timeout is ten seconds.
 Requests are not automatically retried, avoiding duplicate future mutations.
 
 Delivered functionality is connectivity, discovery, routing, documentation, and client workspaces.
-**resource-service** additionally delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
+**resource-service** delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
 CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
 (see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
-(see `Frontend/README.md`). **incident-service** delivers incident and damage-assessment CRUD,
-Reported → Verified → Closed status transitions, its separate `incident_db` database, and
-its own workspace in both clients. **recovery-service** exposes its projects and planting API.
+(see `Frontend/README.md`). **fire-risk-service** delivers PostgreSQL-backed weather records,
+risk assessments, and score thresholds, with a web workspace at `#/fire-risk`.
+**incident-service** delivers incident and damage-assessment CRUD, Reported → Verified → Closed
+status transitions, its separate `incident_db` database, and its own workspace in both clients.
+**recovery-service** exposes its projects and planting API with a web workspace at `#/recovery`.
 Remaining module workspaces, RabbitMQ consumers, Config Server, and Keycloak/JWT enforcement
 are still planned. The UIs display actual API responses, not simulated business records.
 
@@ -121,8 +123,11 @@ Web: **http://localhost:4200**. Mobile browser preview: **http://localhost:8100*
 Both clients use `shared/api.ts` and `shared/gateway-url.ts`. No business-service address is embedded
 in client code. The development proxy forwards public service prefixes to localhost:18080.
 The clients provide module selection, unchecked/loading/success/failure states, actual response
-inspection, elapsed time, connection settings, and unified Swagger access. The Equipment & resources module
-also opens a full business workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`.
+inspection, elapsed time, connection settings, and unified Swagger access. Equipment & resources opens a full business
+workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`; Fire Risk & Weather opens a
+web workspace at `#/fire-risk` built on `shared/fire-risk-api.ts`. Fire incidents opens
+`#/incidents` (mobile **Incidents** tab) using `shared/incident-api.ts`; Recovery opens
+`#/recovery` using `web.APP/src/recovery-api.ts`.
 
 `npm run build` builds both clients. `npm test` checks shared destination construction/validation.
 For deployment configure the application's `public/config.json` before building, or use its

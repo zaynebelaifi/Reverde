@@ -24,7 +24,7 @@ The schema is versioned with **Flyway** (`V1` = tables, `V2` = demo data). Hiber
 - **Pagination**, **sorting** and **filters** use `Pageable` and JPA `Specification`s.
 
 ## 4. Key scenario: allocate 3 units of equipment 1 to project 45 (diagram 15)
-1. Angular / Ionic app → `POST /resources/api/resource-allocations` → **Gateway** (port 8080).
+1. Angular / Ionic app → `POST /resources/api/resource-allocations` → **Gateway** (port 18080).
 2. The Gateway asks **Eureka** where `RESOURCE-SERVICE` runs (`lb://RESOURCE-SERVICE`) and forwards the request.
 3. *(optional)* resource-service calls `GET http://recovery-service/api/recovery-projects/45` through Eureka. Unknown project → **404**, service down → **503**.
 4. **Pessimistic** lock on the equipment row (`SELECT … FOR UPDATE`): two simultaneous requests cannot take the same stock.
@@ -39,7 +39,7 @@ Why publish after commit? So no consumer ever receives an event about an allocat
 - **Eureka** = the service registry. At startup each service registers itself (`RESOURCE-SERVICE`); the dashboard is at http://localhost:8761.
 - **Gateway** = the single entry point. Its route `/resources/**` goes to `lb://RESOURCE-SERVICE` and removes the prefix (`StripPrefix=1`): `GET /resources/api/equipment` reaches the service as `GET /api/equipment`. It also handles CORS for the Angular web and Ionic mobile apps.
 - **The difference**: Eureka tells *where* a service runs; the Gateway *receives* the client request and *forwards* it to an instance.
-- **Centralized documentation**: http://localhost:8080/swagger-ui.html. The drop-down shows each service's Swagger, loaded through the Gateway (`/resources/v3/api-docs`). Each service still owns its own documentation.
+- **Centralized documentation**: http://localhost:18080/swagger-ui.html. The drop-down shows each service's Swagger, loaded through the Gateway (`/resources/v3/api-docs`). Each service still owns its own documentation.
 
 ## 6. Frontend (Angular web + Ionic mobile)
 - `shared/resource-api.ts`: one typed client for both apps, always through the Gateway (`/resources/...`), never the service port.
