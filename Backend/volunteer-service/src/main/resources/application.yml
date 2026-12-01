@@ -5,7 +5,7 @@ spring:
   application:
     name: volunteer-service
   datasource:
-    url: ${VOLUNTEER_DB_URL:jdbc:postgresql://localhost:5434/volunteer_db}
+    url: ${VOLUNTEER_DB_URL:jdbc:postgresql://localhost:5432/volunteer_db}
     username: ${VOLUNTEER_DB_USER:reverde}
     password: ${VOLUNTEER_DB_PASSWORD:reverde}
   jpa:

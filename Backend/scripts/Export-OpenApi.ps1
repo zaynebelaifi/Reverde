@@ -1,4 +1,4 @@
-param([string]$Gateway='http://localhost:8080')
+param([string]$Gateway='http://localhost:18080')
 $ErrorActionPreference='Stop'
 $destination=Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'documentation/openapi'
 New-Item -ItemType Directory -Path $destination -Force | Out-Null

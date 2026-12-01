@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgForm } from '@angular/forms';
 import { VolunteerApi, apiMessage } from '../../../shared/volunteer-api';
 import { Activity, Availability, Registration, Volunteer } from '../../../shared/volunteer-model';
 
@@ -34,19 +34,21 @@ export class VolunteerWorkspace implements OnInit {
     } catch (error) { this.error.set(apiMessage(error)); }
     finally { this.loading.set(false); }
   }
-  async createVolunteer() {
+  async createVolunteer(form: NgForm) {
     await this.save(async () => {
       const item = await this.api.createVolunteer({ ...this.volunteerForm });
       this.volunteerForm.name = ''; this.volunteerForm.email = ''; this.volunteerForm.availability = 'AVAILABLE';
       return `${item.name} added to the volunteer team.`;
     });
+    if (this.notice()) form.resetForm(this.volunteerForm);
   }
-  async createActivity() {
+  async createActivity(form: NgForm) {
     await this.save(async () => {
       const item = await this.api.createActivity({ ...this.activityForm });
       this.activityForm.name = ''; this.activityForm.recoveryProjectId = null; this.activityForm.date = '';
       return `${item.name} added to the activity calendar.`;
     });
+    if (this.notice()) form.resetForm(this.activityForm);
   }
   async register() {
     const { volunteerId, activityId } = this.registrationForm;

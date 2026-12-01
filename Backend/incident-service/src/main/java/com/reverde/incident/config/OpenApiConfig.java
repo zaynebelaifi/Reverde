@@ -2,17 +2,25 @@ package com.reverde.incident.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class OpenApiConfig {
+
     @Bean
     public OpenAPI customOpenAPI() {
-        return new OpenAPI().info(new Info().title("Reverde | Fire Incidents").version("1.0.0")
-            .description("Fire incident records, verification status, and damage assessments.\n\n"
-                + "Current implementation: service connectivity only. Domain CRUD, persistence, and authentication "
-                + "are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI "
-                + "to call this service through discovery and load balancing."));
+
+        return new OpenAPI()
+                .info(new Info()
+                        .title("Reverde | Fire Incidents")
+                        .version("1.0.0")
+                        .description(
+                                "Manage forest fire incidents, "
+                                        + "incident status transitions, "
+                                        + "and associated damage assessments. "
+                                        + "Authentication is not implemented yet."
+                        ));
     }
 }

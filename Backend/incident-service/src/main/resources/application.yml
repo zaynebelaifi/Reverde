@@ -2,8 +2,23 @@ server:
   port: ${SERVER_PORT:8083}
   forward-headers-strategy: framework
 spring:
+  config:
+    import: "optional:file:${user.home}/.reverde/incident-db.properties"
   application:
     name: incident-service
+  datasource:
+    url: ${INCIDENT_DB_URL:${incident.db.url:jdbc:postgresql://127.0.0.1:5432/incident_db}}
+    username: ${INCIDENT_DB_USER:${incident.db.username:incident_app}}
+    password: ${INCIDENT_DB_PASSWORD:${incident.db.password:}}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
 eureka:
   client:
     service-url:

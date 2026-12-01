@@ -35,7 +35,11 @@ export class ForestApi {
 
 export function apiMessage(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
-    const body = error.error as { detail?: string; title?: string } | null;
+    const body = error.error as { detail?: string; title?: string; errors?: Record<string, string> } | null;
+    if (body?.errors && typeof body.errors === 'object') {
+      const fields = Object.entries(body.errors).map(([field, message]) => `${field}: ${message}`).join('; ');
+      if (fields) return fields;
+    }
     return body?.detail || body?.title || error.message || 'The request failed.';
   }
   return error instanceof Error ? error.message : 'The request failed.';

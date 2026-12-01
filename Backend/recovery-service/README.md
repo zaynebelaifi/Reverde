@@ -28,6 +28,34 @@ GET http://localhost:18080/recovery/projects.
 Recovery stores projects and planting records in PostgreSQL. On first startup,
 Flyway runs the versioned migration in `src/main/resources/db/migration`; Hibernate
 validates the resulting schema. The local database defaults to `recovery_db` on
-`localhost:5435` and user `recovery_app` (password `recovery` for local Docker development). Set `RECOVERY_DB_PASSWORD` in the local
+`localhost:5432` and user `recovery_app` (password `recovery` for local Docker development). Set `RECOVERY_DB_PASSWORD` in the local
 run configuration (do not commit the password). `RECOVERY_DB_URL` and
 `RECOVERY_DB_USERNAME` can also override the defaults.
+
+## Run Recovery with Docker Compose
+
+This service folder has its own `docker-compose.yml`, so it does not change the
+shared Backend Compose configuration. Docker Desktop and the host Eureka server
+on port 8761 must be running first. Create a local `.env` file in this folder
+(it is ignored by Git) containing `RECOVERY_DB_PASSWORD=<your-local-password>`.
+Then run:
+
+```powershell
+docker compose up --build
+```
+
+The Compose project starts a Recovery PostgreSQL database and the Recovery
+container. The app connects to `recovery-db:5432` on the private Compose network;
+port 5433 is published on Windows for optional pgAdmin access, avoiding conflict
+with a local PostgreSQL server on port 5432. Recovery is published on port 8084.
+Stop the containers with `docker compose down`; the database volume is retained.
+Use `docker compose down -v` only when you intentionally want to delete the
+containerized Recovery data.
+
+This local setup advertises Recovery to the Eureka server on the Windows host as
+`localhost:8084`, allowing a host-run API Gateway to route to it. Start Eureka
+before Compose and stop any IntelliJ Recovery process using port 8084.
+
+For the combined local project, initialize the shared server using
+`Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its
+own database on port 5432. Its standalone Compose instructions are an optional alternative.

@@ -4,11 +4,11 @@ Purpose: manage forest zones, the species catalog, zone-species links, and biodi
 
 - Owner: Omar
 - Default port: 8081 (local stack with offset 10000: 18081)
-- Database: PostgreSQL `forest_db` on port 5433; Flyway owns the schema and demo data
-- Run from `Backend`: `./run-all.bat -InstallPython -PortOffset 10000`
-- Direct Swagger UI: http://localhost:18081/swagger-ui.html
+- Database: PostgreSQL `forest_db` on port 5432; Flyway owns the schema and demo data
+- Run from `Backend`: `./run-all.bat -InstallPython`
+- Direct Swagger UI: http://localhost:8081/swagger-ui.html
 - Gateway Swagger UI: http://localhost:18080/swagger-ui.html, select Forest & Biodiversity
-- Eureka dashboard: http://localhost:18761/
+- Eureka dashboard: http://localhost:8761/
 - Eureka service name: forest-biodiversity-service
 
 ## Domain endpoints
@@ -30,3 +30,7 @@ Eureka's `lb://FOREST-BIODIVERSITY-SERVICE` route. Service-local paths are:
 For example, `GET http://localhost:18080/forests/api/forest-zones` is routed through Eureka and the gateway load balancer.
 Errors use RFC 7807 problem responses. A zone or species referenced by an observation must exist. RabbitMQ events and
 JWT authentication shown in the architecture diagrams are proposed integrations and are not enabled in this increment.
+
+For the combined local project, initialize the shared server using
+`Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its
+own database on port 5432. Its standalone Compose instructions are an optional alternative.

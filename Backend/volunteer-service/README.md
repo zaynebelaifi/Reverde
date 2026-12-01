@@ -4,11 +4,11 @@ Purpose: manage volunteer profiles, field activities, registrations, and attenda
 
 - Owner: Chebbi
 - Default port: 8085 (local stack with offset 10000: 18085)
-- Database: PostgreSQL `volunteer_db` on port 5434; Flyway owns the schema and demo data
-- Run from `Backend`: `./run-all.bat -InstallPython -PortOffset 10000`
-- Direct Swagger UI: http://localhost:18085/swagger-ui.html
+- Database: PostgreSQL `volunteer_db` on port 5432; Flyway owns the schema and demo data
+- Run from `Backend`: `./run-all.bat -InstallPython`
+- Direct Swagger UI: http://localhost:8085/swagger-ui.html
 - Gateway Swagger UI: http://localhost:18080/swagger-ui.html, select Volunteer Coordination
-- Eureka dashboard: http://localhost:18761/
+- Eureka dashboard: http://localhost:8761/
 - Eureka service name: volunteer-service
 
 ## Domain endpoints
@@ -29,3 +29,7 @@ For example, `POST http://localhost:18080/volunteers/api/registrations` with
 `{"volunteerId":1,"activityId":1}` returns 201 and a `Location` header. The activity's
 `recoveryProjectId` is a plain cross-service ID, not a database foreign key. The proposed
 `VolunteerRegistered` RabbitMQ event and JWT enforcement are not enabled in this increment.
+
+For the combined local project, initialize the shared server using
+`Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its
+own database on port 5432. Its standalone Compose instructions are an optional alternative.

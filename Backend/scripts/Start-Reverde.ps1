@@ -14,7 +14,7 @@ $definitions=@(
  @('recovery-service',8084,'com.reverde.recovery.RecoveryApplication'),
  @('volunteer-service',8085,'com.reverde.volunteer.VolunteerApplication'),
  @('resource-service',8086,'com.reverde.resource.ResourceApplication'),
- @('api-gateway',8080,'com.reverde.gateway.ApiGatewayApplication')
+ @('api-gateway',18080,'com.reverde.gateway.ApiGatewayApplication')
 )
 foreach($definition in $definitions + ,@('analytics-service',8090,'')){
  $port=[int]$definition[1]+$PortOffset
@@ -27,15 +27,11 @@ if($InstallPython){
  if($LASTEXITCODE){throw 'Python installation failed.'}
 }
 if(!(Test-Path $python)){throw 'Initialize Python with -InstallPython.'}
-# Each persisted service owns its PostgreSQL database. -SkipDatabase if you run them yourself.
+# All six business databases are separate databases on the project PostgreSQL server.
 if(!$SkipDatabase){
- if(!(Get-Command docker -ErrorAction SilentlyContinue)){throw 'Docker is required for the resource-service database. Start Docker Desktop or pass -SkipDatabase.'}
- # docker writes progress to stderr: do not let PowerShell treat it as an error, rely on the exit code.
- $previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
- & docker compose -f (Join-Path $backend 'docker-compose.yml') up -d --wait resource-db forest-db volunteer-db recovery-db *> (Join-Path $runtime 'databases.log')
- $dockerExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
- if($dockerExit){throw "PostgreSQL databases did not start. Is Docker Desktop running? See $runtime/databases.log"}
- Write-Output 'PostgreSQL databases ready: resource_db (5432), forest_db (5433), volunteer_db (5434), recovery_db (5435)'
+ & (Join-Path $PSScriptRoot 'Initialize-Databases.ps1') *> (Join-Path $runtime 'databases.log')
+ if(!$?){throw "Database setup failed. See $runtime/databases.log"}
+ Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db'
 }
 if(!$SkipBuild){foreach($definition in $definitions){
  $directory=Join-Path $backend $definition[0]
@@ -69,7 +65,7 @@ try{
   $started+=@{Name='analytics-service';Id=$process.Id;Started=$process.StartTime.ToUniversalTime().ToString('o');Port=(8090+$PortOffset)}
   $started|ConvertTo-Json -Depth 3|Set-Content $manifest
  }finally{$env:EUREKA_URL=$oldEureka;$env:SERVER_PORT=$oldPort}
- Write-Output "Stack started. Swagger: http://localhost:$((8080+$PortOffset))/swagger-ui.html"
+ Write-Output "Stack started. Swagger: http://localhost:$((18080+$PortOffset))/swagger-ui.html"
  Write-Output "Logs and process IDs: $runtime"
  Write-Output 'Run Test-Reverde.ps1 to wait for discovery and verify every route.'
 }catch{

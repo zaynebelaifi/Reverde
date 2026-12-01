@@ -2,7 +2,7 @@ param([int]$PortOffset=0)
 $ErrorActionPreference='Stop'
 $directory=Join-Path (Split-Path $PSScriptRoot -Parent) 'incident-service'
 $port=8183+$PortOffset
-$gateway="http://localhost:$((8080+$PortOffset))"
+$gateway="http://localhost:$((18080+$PortOffset))"
 $registry="http://localhost:$((8761+$PortOffset))/eureka/"
 if(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue){throw "Replica port $port is occupied."}
 if(!$env:JAVA_HOME){throw 'Set JAVA_HOME to JDK 17+.'}

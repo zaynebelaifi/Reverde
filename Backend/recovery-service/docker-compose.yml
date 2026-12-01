@@ -1,0 +1,40 @@
+services:
+  recovery-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: recovery_db
+      POSTGRES_USER: recovery_app
+      POSTGRES_PASSWORD: ${RECOVERY_DB_PASSWORD:?Set RECOVERY_DB_PASSWORD in a local .env file}
+    ports:
+      - "5433:5432"
+    volumes:
+      - recovery-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recovery_app -d recovery_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  recovery-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reverde-recovery-service:local
+    depends_on:
+      recovery-db:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8084
+      RECOVERY_DB_URL: jdbc:postgresql://recovery-db:5432/recovery_db
+      RECOVERY_DB_USERNAME: recovery_app
+      RECOVERY_DB_PASSWORD: ${RECOVERY_DB_PASSWORD:?Set RECOVERY_DB_PASSWORD in a local .env file}
+      EUREKA_URL: http://host.docker.internal:8761/eureka/
+      # Eureka is running on the Windows host, so advertise its mapped host port to the host Gateway.
+      SERVICE_HOST: localhost
+    ports:
+      - "8084:8084"
+    restart: unless-stopped
+
+volumes:
+  recovery-db-data:

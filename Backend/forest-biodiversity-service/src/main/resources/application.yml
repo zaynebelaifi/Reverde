@@ -5,7 +5,7 @@ spring:
   application:
     name: forest-biodiversity-service
   datasource:
-    url: ${FOREST_DB_URL:jdbc:postgresql://localhost:5433/forest_db}
+    url: ${FOREST_DB_URL:jdbc:postgresql://localhost:5432/forest_db}
     username: ${FOREST_DB_USER:reverde}
     password: ${FOREST_DB_PASSWORD:reverde}
   jpa:

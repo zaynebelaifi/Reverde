@@ -1,0 +1,63 @@
+/* Structural layout rules for the dedicated Recovery view. */
+.recovery-page .recovery-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.recovery-page .recovery-summary article{display:flex;flex-direction:column;justify-content:center;gap:7px}
+.recovery-page .recovery-columns{display:grid;align-items:stretch}
+.recovery-page .project-panel,.recovery-page .plantings-panel{min-width:0}
+.recovery-page .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:17px}
+.recovery-page .project-list{display:grid;gap:10px}
+.recovery-page .project-row{display:grid;width:100%;text-align:left;cursor:pointer;background:#fff;color:#304538}
+.recovery-page .project-row-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.recovery-page .project-status{display:inline-block;border-radius:16px;background:#edf3e7;color:#506b42;white-space:nowrap}
+.recovery-page .project-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.recovery-page .project-facts div{display:grid;min-width:0;gap:7px}
+.recovery-page .planting-title{margin:20px 0 10px}
+.recovery-page .table-scroll{max-width:100%;overflow-x:auto}
+.recovery-page .recovery-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.recovery-page .recovery-alert{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.recovery-page .recovery-alert span{flex:1}
+/* Dedicated Recovery workspace, using the shared Reverde forest palette. */
+.nav-current{width:100%;border:0;text-align:left;align-items:center;font-weight:600;font-family:inherit;cursor:pointer}
+.nav-current:hover,.nav-current.active-page{background:#285242;color:#fff}
+.nav-module.page-active{background:#315c45;color:#fff;box-shadow:inset 3px 0 #c1d894}
+.recovery-page{max-width:1500px;min-height:calc(100vh - 79px)}
+.recovery-page .recovery-workspace{margin:0;padding:0;background:transparent;border:0;border-radius:0}
+.recovery-page .recovery-heading{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px;margin-bottom:21px;background:linear-gradient(120deg,#edf4ea,#f7f9f5);border:1px solid #d6e3d3;border-radius:14px}
+.recovery-page .recovery-heading h1{font-size:clamp(31px,3vw,44px);letter-spacing:-1.5px;color:#173d30;margin:10px 0 8px}
+.recovery-page .recovery-heading p{font-size:15px;line-height:1.6;color:#60766a;margin:0;max-width:720px}
+.recovery-page .recovery-heading .secondary{padding:12px 16px;font-size:14px;font-weight:600;white-space:nowrap}
+.recovery-page .recovery-summary{gap:15px;margin-bottom:18px}
+.recovery-page .recovery-summary article{min-height:128px;padding:19px 21px;border-color:#dce5da;border-radius:12px;box-shadow:0 2px 8px #1b3b290a}
+.recovery-page .recovery-metric-label{font-size:11px;letter-spacing:1.1px;font-weight:700;color:#637969}
+.recovery-page .recovery-summary strong{font-size:32px;color:#1f5037}
+.recovery-page .recovery-summary small{font-size:13px;color:#738176}
+.recovery-page .recovery-columns{grid-template-columns:minmax(280px,.82fr) minmax(0,1.6fr);gap:18px}
+.recovery-page .project-panel,.recovery-page .plantings-panel{border-color:#dce5d9;border-radius:12px;box-shadow:0 2px 8px #1b3b2908}
+.recovery-page .project-panel{padding:21px 19px}.recovery-page .plantings-panel{padding:23px}
+.recovery-page .panel-heading h3{font-size:20px;color:#203d30}
+.recovery-page .record-count{padding:7px 11px;background:#edf3e9;color:#426444;font-size:12px;font-weight:700}
+.recovery-page .project-list{gap:10px}
+.recovery-page .project-row{padding:15px;border-color:#e2e9df;border-radius:9px;gap:9px}
+.recovery-page .project-row:hover,.recovery-page .project-row.current{background:#f1f6ed;border-color:#70946e;box-shadow:0 0 0 1px #70946e}
+.recovery-page .project-row-top strong{font-size:14px;color:#263f31}
+.recovery-page .project-status{padding:6px 9px;font-size:11px;font-weight:700}
+.recovery-page .project-row-meta,.recovery-page .project-row-date{font-size:13px;color:#728075}
+.recovery-page .project-facts{gap:13px;padding:16px 0 20px}
+.recovery-page .project-facts span{font-size:11px;color:#778779}
+.recovery-page .project-facts strong{font-size:14px;color:#294633}
+.recovery-page .planting-table th{padding:12px 10px;background:#f7f9f5;font-size:11px;color:#667a69}
+.recovery-page .planting-table td{padding:14px 10px;font-size:13px;color:#536458}
+.recovery-page .planting-table td strong{font-size:13px;color:#304939}
+.recovery-page .recovery-empty{min-height:210px}
+.recovery-page .recovery-empty p{font-size:15px;color:#344e3c}
+.recovery-page .recovery-empty small{font-size:13px;color:#79867b}
+.recovery-page .recovery-alert{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 17px;border-radius:9px}
+.recovery-page .recovery-alert strong{font-size:14px}
+.recovery-page .recovery-alert span,.recovery-page .recovery-alert small{font-size:13px;line-height:1.6}
+.recovery-page .recovery-page-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:23px;padding-top:18px;border-top:1px solid #dce5da;color:#758477;font-size:12px}
+.recovery-page-footer .text-button{border:0;background:none;color:#275c3e;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:700;cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #8aae69;outline-offset:3px}
+.open-hint{display:block;margin-top:6px;color:#376047;font-size:12px;font-weight:700}
+@media(max-width:1000px){.recovery-page .recovery-columns{grid-template-columns:minmax(250px,.9fr) minmax(0,1.2fr)}}
+@media(max-width:800px){.recovery-page .recovery-heading{align-items:flex-start;flex-direction:column;padding:22px}.recovery-page .recovery-columns{grid-template-columns:1fr}.recovery-page .project-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.recovery-page{padding:20px 15px}.recovery-page .recovery-heading{padding:19px 16px;gap:18px}.recovery-page .recovery-heading h1{font-size:30px}.recovery-page .recovery-heading p{font-size:13px}.recovery-page .recovery-heading .secondary{width:100%}.recovery-page .recovery-summary{grid-template-columns:1fr;gap:10px}.recovery-page .recovery-summary article{min-height:100px;padding:15px 18px}.recovery-page .project-list{grid-template-columns:1fr}.recovery-page .project-panel{padding:17px 14px}.recovery-page .plantings-panel{padding:17px 13px}.recovery-page .project-facts{gap:8px}.recovery-page .project-facts strong{font-size:12px}.recovery-page .project-facts span{font-size:9px}.recovery-page .planting-table th,.recovery-page .planting-table td{padding:10px 7px}.recovery-page .planting-table td{font-size:11px}.recovery-page .recovery-page-footer{align-items:flex-start;flex-direction:column;gap:9px}}
+@media(max-width:740px){.sidebar{position:sticky;top:0;z-index:5;display:block;padding:11px 15px;background:#123d30}.brand{font-size:25px}.brand-mark{font-size:29px}.sidebar .workspace-label,.sidebar-bottom,.sidebar .nav-current{display:none}.sidebar nav{display:flex;gap:7px;overflow-x:auto;margin-top:9px;padding:2px 1px 5px;scrollbar-width:thin}.nav-module{width:auto;flex:none;white-space:nowrap;padding:8px 10px;font-size:12px;margin:0}.nav-code{font-size:9px;padding:4px;min-width:25px}}

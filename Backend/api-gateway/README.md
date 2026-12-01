@@ -1,9 +1,9 @@
 # Reverde API Gateway
 
-Spring Cloud Gateway on 8080, Eureka on 8761, round-robin routing to all seven services.
+Spring Cloud Gateway on 18080, Eureka on 8761, round-robin routing to all seven services.
 
-- Unified Swagger: http://localhost:8080/swagger-ui.html
-- Health: http://localhost:8080/actuator/health
+- Unified Swagger: http://localhost:18080/swagger-ui.html
+- Health: http://localhost:18080/actuator/health
 - Prefixes: /forests, /fire-risk, /incidents, /recovery, /volunteers, /resources, /analytics
 - Example: GET /incidents/hello reaches a discovered INCIDENT-SERVICE instance's /hello.
 
