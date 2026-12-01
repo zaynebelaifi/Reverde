@@ -25,17 +25,15 @@ Its additional cache is disabled because Eureka already caches discovery results
 The connection timeout is three seconds; the response timeout is ten seconds.
 Requests are not automatically retried, avoiding duplicate future mutations.
 
-Delivered functionality is connectivity, discovery, routing, documentation, and client workspaces.
-**resource-service** delivers its domain: a private PostgreSQL database (`resource_db`, Flyway),
-CRUD for categories/equipment/allocations, stock reservation, low-stock alerts and statistics
-(see `Backend/resource-service/README.md`), with its business workspace in the Angular web and Ionic mobile clients
-(see `Frontend/README.md`). **fire-risk-service** delivers PostgreSQL-backed weather records,
-risk assessments, and score thresholds, with a web workspace at `#/fire-risk`.
-**incident-service** delivers incident and damage-assessment CRUD, Reported → Verified → Closed
-status transitions, its separate `incident_db` database, and its own workspace in both clients.
-**recovery-service** exposes its projects and planting API with a web workspace at `#/recovery`.
-Remaining module workspaces, RabbitMQ consumers, Config Server, and Keycloak/JWT enforcement
-are still planned. The UIs display actual API responses, not simulated business records.
+Delivered functionality includes discovery, gateway routing, centralized API documentation,
+and six domain workspaces. Forest manages zones, species, links, and biodiversity observations.
+Volunteers manages profiles, activities, registrations, and attendance. Resources manages
+inventory, allocations, stock, and categories. Fire Risk manages weather records, risk assessments,
+and thresholds. Incidents manages fire reports, damage assessments, and status transitions.
+Recovery exposes projects/planting records and its web workspace. Forest, Volunteers, Resources,
+and Incidents also have mobile workspaces. Analytics currently provides connectivity and health.
+All six business services own distinct PostgreSQL databases on the shared local server at 5432.
+Authentication, messaging consumers, and Config Server remain planned. Data comes from actual APIs.
 
 ## Route contract
 
@@ -57,7 +55,7 @@ as `GET /hello`. A future controller path `/api/incidents` is reached publicly a
 
 Requirements: JDK 17+, Python 3.10+, Node compatible with Angular 22 (Node 24.15+ in the 24.x
 line is supported), npm, Git, and Docker Desktop (PostgreSQL for resource-service). Maven wrappers are
-included. Set `JAVA_HOME` to your JDK. The launcher starts `resource-db` first (`-SkipDatabase` to skip).
+included. Set `JAVA_HOME` to your JDK. The launcher starts `resource-db` and provisions all six databases on 5432 (`-SkipDatabase` to skip).
 
 From `Backend`:
 
@@ -87,12 +85,11 @@ Eureka becomes 18761, Java business services 18081-18086, and analytics 18090.
 
 ## Swagger and Postman
 
-Open **http://localhost:18080/swagger-ui.html**. The selector contains all seven APIs.
-Descriptions include module purpose, operation summaries, typed responses, examples, and UTC timestamps.
-Only implemented endpoints are advertised: Java `/hello`, analytics `/hello` and `/health`, and the
-resource-service business API (`/resources/api/equipment`, `/resources/api/resource-categories`,
-`/resources/api/resource-allocations`), incident CRUD (`/incidents/fire-incidents`,
-`/incidents/damage-assessments`), and recovery project/planting operations.
+Open **http://localhost:18080/swagger-ui.html** and choose one of the seven service definitions.
+The documents include connectivity endpoints and implemented domain operations: forest zones,
+species, observations, volunteers, activities, registrations, equipment, categories, allocations,
+weather, risk assessments, thresholds, incidents, damage assessments, and recovery projects/plantings.
+Operation summaries, typed schemas, validation constraints, and responses are generated from the APIs.
 
 Java services process forwarded host/protocol/prefix headers so generated server URLs point back
 through the gateway. Analytics uses a relative `/analytics` server when its description is requested
@@ -123,11 +120,10 @@ Web: **http://localhost:4200**. Mobile browser preview: **http://localhost:8100*
 Both clients use `shared/api.ts` and `shared/gateway-url.ts`. No business-service address is embedded
 in client code. The development proxy forwards public service prefixes to localhost:18080.
 The clients provide module selection, unchecked/loading/success/failure states, actual response
-inspection, elapsed time, connection settings, and unified Swagger access. Equipment & resources opens a full business
-workspace (web `#/resources`, mobile **Equipment** tab) built on `shared/resource-api.ts`; Fire Risk & Weather opens a
-web workspace at `#/fire-risk` built on `shared/fire-risk-api.ts`. Fire incidents opens
-`#/incidents` (mobile **Incidents** tab) using `shared/incident-api.ts`; Recovery opens
-`#/recovery` using `web.APP/src/recovery-api.ts`.
+inspection, elapsed time, connection settings, and unified Swagger access. Web workspace routes are
+`#/forests`, `#/volunteers`, `#/resources`, `#/fire-risk`, `#/incidents`, and `#/recovery`.
+Mobile has Forest, People, Incidents, and Gear tabs. Typed domain clients live in `Frontend/shared`;
+web and mobile incident page files live in their respective `src/incidents` folders.
 
 `npm run build` builds both clients. `npm test` checks shared destination construction/validation.
 For deployment configure the application's `public/config.json` before building, or use its
@@ -218,3 +214,32 @@ Suggested dependency order:
 
 Shared gateway changes should be reviewed by module owners. Run acceptance checks before merging
 the integration branch into dev. The delivered gateway has no authentication enforcement yet.
+
+## Database setup after combining main and dev
+
+`Backend/scripts/Initialize-Databases.ps1` starts one PostgreSQL server on host port 5432 and
+creates distinct databases: `forest_db`, `fire_risk_db`, `incident_db`, `recovery_db`,
+`volunteer_db`, and `resource_db`. Service connection URLs select their own database.
+Existing users and records are preserved; changing a password file alone does not rotate an existing role password.
+Forest, Volunteer, and Resource keep their current development account defaults (`reverde`).
+Fire Risk keeps `fire_risk`, Recovery keeps `recovery_app`, and Incidents keeps `incident_app`.
+Service-specific environment overrides remain supported. Default development credentials are not a production authentication design.
+
+The previous Fire Risk container/volume on 5433 and the old Incident volume are retained as
+backups and excluded from normal startup. The Windows PostgreSQL service remains stopped/manual
+so it does not reclaim 5432. Run the database initialization before starting services individually
+from IntelliJ. For isolated verification with `-PortOffset 10000`, point frontend Connection settings
+to gateway port 28080; database ports remain 5432. Normal local gateway is 18080 and Eureka is 8761.
+
+### Existing dedicated databases on another teammate's PC
+
+Database creation is idempotent and does not import data from other PostgreSQL containers.
+Before using the new default URLs on a machine with existing dedicated Forest, Volunteer,
+Recovery, or Fire Risk data, export that data and restore it into the corresponding empty
+5432 database with the correct owner. Keep the old containers/volumes as backups. Until a
+transfer is complete, retain that service's previous connection through its documented database
+URL environment override. Default applications may create schemas/demo records on first startup,
+so complete a data transfer before starting them against a newly created target.
+
+On this machine Fire Risk was backed up and transferred successfully; Incident, Recovery,
+and Resources already used the shared server. Forest and Volunteer databases were newly created.

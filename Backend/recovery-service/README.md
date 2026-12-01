@@ -23,12 +23,12 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 | GET | /hello | Check service connectivity and instance identity |
 
 Public Gateway paths add the /recovery prefix, for example
-GET http://localhost:8080/recovery/projects.
+GET http://localhost:18080/recovery/projects.
 
 Recovery stores projects and planting records in PostgreSQL. On first startup,
 Flyway runs the versioned migration in `src/main/resources/db/migration`; Hibernate
 validates the resulting schema. The local database defaults to `recovery_db` on
-`localhost:5432` and user `recovery_app`. Set `RECOVERY_DB_PASSWORD` in the local
+`localhost:5432` and user `recovery_app` (password `recovery` for local Docker development). Set `RECOVERY_DB_PASSWORD` in the local
 run configuration (do not commit the password). `RECOVERY_DB_URL` and
 `RECOVERY_DB_USERNAME` can also override the defaults.
 
@@ -55,3 +55,7 @@ containerized Recovery data.
 This local setup advertises Recovery to the Eureka server on the Windows host as
 `localhost:8084`, allowing a host-run API Gateway to route to it. Start Eureka
 before Compose and stop any IntelliJ Recovery process using port 8084.
+
+For the combined local project, initialize the shared server using
+`Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its
+own database on port 5432. Its standalone Compose instructions are an optional alternative.

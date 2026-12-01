@@ -22,7 +22,11 @@
    }
    <a [href]="api.docs()" target="_blank" rel="noopener" class="docs-link">API documentation ↗</a>
   </header>
-  @if(view()==='resources'){
+  @if(view()==='forest'){
+   <section class="page"><app-forest-workspace></app-forest-workspace></section>
+  } @else if(view()==='volunteers'){
+   <section class="page"><app-volunteer-workspace></app-volunteer-workspace></section>
+  } @else if(view()==='resources'){
    <section class="page"><app-resource-workspace></app-resource-workspace></section>
   } @else if(view()==='incidents'){
    <section class="page"><app-incident-workspace></app-incident-workspace></section>

@@ -8,8 +8,11 @@ import { provideIonicAngular, IonApp, IonHeader, IonToolbar, IonTitle, IonConten
 import { GatewayApi, ModuleInfo } from '../../shared/api';
 import { FieldResources } from './resources/field-resources';
 import { FieldIncidents } from './incidents/field-incidents';
+import { FieldForest } from './forest/field-forest';
+import { FieldVolunteers } from './volunteers/field-volunteers';
+const WORKSPACES: Record<string,string> = { 'resource-service':'resources', 'incident-service':'incidents', 'forest-biodiversity-service':'forest', 'volunteer-service':'volunteers' };
 @Component({selector:'app-root',standalone:true,
- imports:[CommonModule,FormsModule,IonApp,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonCard,IonCardContent,IonInput,IonFooter,FieldResources,FieldIncidents],
+ imports:[CommonModule,FormsModule,IonApp,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonCard,IonCardContent,IonInput,IonFooter,FieldResources,FieldIncidents,FieldForest,FieldVolunteers],
  templateUrl:'./app.html'})
 class App implements OnInit {
  readonly api=inject(GatewayApi);
@@ -22,9 +25,9 @@ class App implements OnInit {
   await this.api.configure(fallback);this.address=this.api.base();
  }
  save(){this.api.setBase(this.address);}
- inspect(module:ModuleInfo){this.selected.set(module);if(module.id==='incident-service'){this.tab.set('incidents');}else{this.api.probe(module);}}
+ inspect(module:ModuleInfo){this.selected.set(module);if(this.hasWorkspace(module)){this.openWorkspace(module);}else{this.api.probe(module);}}
  /** Modules with a business screen in the field companion. */
- hasWorkspace(module:ModuleInfo){return module.id==='resource-service'||module.id==='incident-service';}
- openWorkspace(module:ModuleInfo){this.tab.set(module.id==='incident-service'?'incidents':'resources');}
+ hasWorkspace(module:ModuleInfo){return module.id in WORKSPACES;}
+ openWorkspace(module:ModuleInfo){if(this.hasWorkspace(module))this.tab.set(WORKSPACES[module.id]);}
 }
 bootstrapApplication(App,{providers:[provideHttpClient(),provideIonicAngular()]}).catch(console.error);

@@ -10,9 +10,8 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI customOpenAPI() {
         return new OpenAPI().info(new Info().title("Reverde | Forest & Biodiversity").version("1.0.0")
-            .description("Forest zones, species, and biodiversity observations.\n\n"
-                + "Current implementation: service connectivity only. Domain CRUD, persistence, and authentication "
-                + "are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI "
-                + "to call this service through discovery and load balancing."));
+            .description("Manage forest zones, species, zone-species links, and biodiversity observations. "
+                + "Through the API Gateway, prefix endpoints with `/forests`. Data is persisted in service-owned "
+                + "PostgreSQL `forest_db`. RabbitMQ events and authentication are proposed future integrations and are not enabled."));
     }
 }

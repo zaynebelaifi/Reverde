@@ -12,9 +12,14 @@ The gateway removes the `/fire-risk` prefix and routes requests to this service 
 
 ## PostgreSQL
 
-The shared database is defined in `Backend/docker-compose.yml` as `fire-risk-db` and listens on host port `5433`, leaving port `5432` for `resource-db`. Start it from the Backend folder with `docker compose up -d fire-risk-db`. The database is `fire_risk_db`; local development credentials default to `fire_risk` / `fire_risk_dev`. Set `DB_PASSWORD` in the environment to override the password. Data persists in `fire-risk-db-data`.
-
-Start the Spring Boot app after PostgreSQL is healthy. Hibernate creates or updates the three tables at startup. Override the connection with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. Local schema changes use `ddl-auto: update`.
+Fire Risk uses its own `fire_risk_db` database on the shared project PostgreSQL server at
+`localhost:5432`. Initialize all databases from the repository root with
+`./Backend/scripts/Initialize-Databases.ps1`. The local account remains `fire_risk` / `fire_risk_dev`;
+`DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` still override the connection.
+Hibernate creates or updates the three tables with `ddl-auto: update`.
+The previous dedicated `fire-risk-db` container/volume is retained only for rollback via
+`--profile legacy-databases`; normal services use the shared server. Existing source records
+must be backed up and transferred before changing a machine's populated 5433 database connection.
 
 ## CRUD endpoints
 

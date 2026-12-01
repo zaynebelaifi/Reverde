@@ -12,32 +12,36 @@ npm run mobile:sync
 npm run mobile:android     # Android Studio/SDK required
 ```
 
-Start the backend first. Both clients call the API Gateway, never individual service ports.
+Start the backend first with `Backend\run-all.bat -InstallPython`. The local
+gateway uses port 18080 to avoid the common 8080 conflict. Both clients call the API Gateway,
+never individual service ports.
 They inspect actual connectivity and responses for every module.
 
 ## Live business workspaces
 
-Equipment & resources and Fire incidents have dedicated workspaces in both clients.
-Fire Risk & Weather and Recovery have web workspaces. Each uses a typed API client
-through the gateway. Incident pages live in each app, while the API client and models remain shared.
+Forest, Volunteers, Resources, and Incidents have web and mobile workspaces.
+Fire Risk and Recovery have web workspaces. All use typed gateway API clients;
+incident UI files live in each application's `incidents` folder.
 
 | Client | Where | Features |
 |---|---|---|
+| Web | Sidebar **Forest & biodiversity** or `http://localhost:4200/#/forests` | Forest zones, species catalog, zone-species links, biodiversity observation entry and history |
+| Mobile | Bottom tab **Forest** | Browse/add zones and species, link a species to a zone, record field observations |
+| Web | Sidebar **Volunteer coordination** or `http://localhost:4200/#/volunteers` | Volunteer profiles and availability, activity calendar, registrations, attendance |
+| Mobile | Bottom tab **People** | Browse/add volunteers and activities, register for an activity, record attendance |
 | Web | Sidebar **Equipment & resources** or `http://localhost:4200/#/resources` | Dashboard (stock, utilisation, condition, low-stock alerts), equipment CRUD with search, filters, sorting and paging, stock adjustment, allocation history, allocation life cycle (allocate, edit, return, cancel, delete), category CRUD |
 | Web | Sidebar **Fire risk & weather** or `http://localhost:4200/#/fire-risk` | Risk dashboard, assessment CRUD, weather observation CRUD, risk-threshold CRUD, weather links from assessments |
 | Web | Sidebar **Fire incidents** or `http://localhost:4200/#/incidents` | Incident and damage-assessment CRUD, dashboard, search, filters, status workflow, and location links |
 | Web | Sidebar **Recovery & reforestation** or `http://localhost:4200/#/recovery` | Projects, project details, planting records, and live totals |
 | Mobile | Bottom tab **Incidents** | Responsive incident and damage-assessment CRUD, status actions, filters, and details |
-| Mobile | Bottom tab **Equipment** | Stock overview, search and low-stock filter, equipment details, allocate to a recovery project, record a delivery, return equipment from the field |
+| Mobile | Bottom tab **Gear** | Stock overview, search and low-stock filter, equipment details, allocate to a recovery project, record a delivery, return equipment from the field |
 
-Server rules are shown as readable messages (for example `Insufficient stock: 4 units available, 10 requested.`).
-Equipment uses `/resources` through `shared/resource-api.ts` and `shared/resource-model.ts`.
-Fire Risk uses `/fire-risk` through `shared/fire-risk-api.ts` and `shared/fire-risk-model.ts`.
-Incidents uses `/incidents` through `shared/incident-api.ts` and `shared/incident-model.ts`.
-Recovery loads projects and planting records through `/recovery` using `web.APP/src/recovery-api.ts`.
-Remaining modules show connectivity checks until their own workspace is added.
+Server validation and conflict messages are displayed to users. Typed clients in `shared`
+cover Forest (`forest-api.ts`), Volunteers (`volunteer-api.ts`), Resources (`resource-api.ts`),
+Fire Risk (`fire-risk-api.ts`), and Incidents (`incident-api.ts`). Recovery uses `web.APP/src/recovery-api.ts`.
+Analytics currently provides connectivity and health endpoints.
 Configure the gateway using Connection settings or each application's `public/config.json`.
-The development proxy forwards to `http://localhost:18080`, matching the current gateway.
+The development proxy forwards to `http://localhost:18080`.
 Android native source is included. The emulator uses 10.0.2.2:18080; a physical device needs
 its computer's LAN gateway address. Native iOS builds require macOS.
 

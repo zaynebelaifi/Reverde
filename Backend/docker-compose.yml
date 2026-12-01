@@ -1,5 +1,5 @@
 # Local infrastructure for ReVerde.
-#   docker compose up -d resource-db fire-risk-db -> PostgreSQL for backend databases
+#   ./scripts/Initialize-Databases.ps1 -> one PostgreSQL server on 5432, six separate databases
 #   docker compose --profile messaging up -d    -> + RabbitMQ (management UI http://localhost:15672, guest/guest)
 services:
   resource-db:
@@ -21,6 +21,8 @@ services:
     restart: unless-stopped
 
   fire-risk-db:
+    # Previous dedicated database retained for rollback only. Normal services use 5432.
+    profiles: [legacy-databases]
     image: postgres:16-alpine
     container_name: reverde-fire-risk-db
     environment:
@@ -49,3 +51,8 @@ services:
 volumes:
   fire-risk-db-data:
   resource-db-data:
+
+  # Historical dedicated-volume names remain reserved; no volume is deleted by setup.
+  forest-db-data:
+  volunteer-db-data:
+  recovery-db-data:
