@@ -5,6 +5,7 @@ import com.reverde.recovery.domain.ProjectStatus;
 import com.reverde.recovery.domain.RecoveryProject;
 import com.reverde.recovery.dto.CreatePlantingRecordRequest;
 import com.reverde.recovery.dto.CreateRecoveryProjectRequest;
+import com.reverde.recovery.dto.DamageAssessmentResponse;
 import com.reverde.recovery.dto.UpdateProjectStatusRequest;
 import com.reverde.recovery.service.RecoveryProjectService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +49,12 @@ public class RecoveryProjectController {
     @Operation(summary = "Get a recovery project")
     public RecoveryProject findProject(@PathVariable UUID projectId) {
         return service.findProject(projectId);
+    }
+
+    @GetMapping("/{projectId}/incident-assessments")
+    @Operation(summary = "Get the damage assessments for this project's fire incident")
+    public List<DamageAssessmentResponse> findIncidentAssessments(@PathVariable UUID projectId) {
+        return service.findIncidentAssessments(projectId);
     }
 
     @PatchMapping("/{projectId}/status")

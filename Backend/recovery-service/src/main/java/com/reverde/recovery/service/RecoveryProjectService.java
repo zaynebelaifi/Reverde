@@ -5,8 +5,11 @@ import com.reverde.recovery.domain.ProjectStatus;
 import com.reverde.recovery.domain.RecoveryProject;
 import com.reverde.recovery.dto.CreatePlantingRecordRequest;
 import com.reverde.recovery.dto.CreateRecoveryProjectRequest;
+import com.reverde.recovery.dto.DamageAssessmentResponse;
+import com.reverde.recovery.client.IncidentServiceClient;
 import com.reverde.recovery.repository.PlantingRecordRepository;
 import com.reverde.recovery.repository.RecoveryProjectRepository;
+import com.reverde.recovery.repository.RecoveryProjectWriter;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -14,6 +17,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -21,13 +25,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class RecoveryProjectService {
     private final RecoveryProjectRepository projects;
     private final PlantingRecordRepository plantings;
+    private final IncidentServiceClient incidents;
+    private final RecoveryProjectWriter projectWriter;
 
-    public RecoveryProjectService(RecoveryProjectRepository projects, PlantingRecordRepository plantings) {
+    public RecoveryProjectService(RecoveryProjectRepository projects, PlantingRecordRepository plantings,
+                                  IncidentServiceClient incidents, RecoveryProjectWriter projectWriter) {
         this.projects = projects;
         this.plantings = plantings;
+        this.incidents = incidents;
+        this.projectWriter = projectWriter;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public RecoveryProject createProject(CreateRecoveryProjectRequest request) {
         requireText(request.incidentId(), "incidentId");
         requireText(request.forestZoneId(), "forestZoneId");
@@ -38,13 +47,20 @@ public class RecoveryProjectService {
             throw badRequest("targetCompletionDate must be on or after plannedStartDate.");
         }
 
+        long incidentId = parseIncidentId(request.incidentId());
+        var incident = incidents.getIncident(incidentId);
+        if (incident.id() == null || incident.id() != incidentId) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                "incident-service returned a mismatched incident id.");
+        }
+
         Instant now = Instant.now();
         RecoveryProject project = new RecoveryProject(
-            request.incidentId().trim(), request.forestZoneId().trim(), request.name().trim(),
+            Long.toString(incidentId), request.forestZoneId().trim(), request.name().trim(),
             cleanOptional(request.description()), ProjectStatus.PLANNED,
             request.plannedStartDate(), request.targetCompletionDate(), now, now
         );
-        return projects.save(project);
+        return projectWriter.saveAndPublishCreated(project);
     }
 
     public List<RecoveryProject> findAllProjects() {
@@ -93,6 +109,21 @@ public class RecoveryProjectService {
     public List<PlantingRecord> findPlantings(UUID projectId) {
         findProject(projectId);
         return plantings.findByProject_IdOrderByPlantedOnAsc(projectId);
+    }
+
+    public List<DamageAssessmentResponse> findIncidentAssessments(UUID projectId) {
+        RecoveryProject project = findProject(projectId);
+        return incidents.getDamageAssessments(parseIncidentId(project.getIncidentId()));
+    }
+
+    private static long parseIncidentId(String value) {
+        try {
+            long id = Long.parseLong(value.trim());
+            if (id <= 0) throw badRequest("incidentId must be a positive numeric Incident ID.");
+            return id;
+        } catch (NumberFormatException exception) {
+            throw badRequest("incidentId must be a positive numeric Incident ID.");
+        }
     }
 
     private static void requireText(String value, String field) {

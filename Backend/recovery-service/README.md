@@ -17,6 +17,7 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 | POST | /projects | Create a project |
 | GET | /projects | List projects |
 | GET | /projects/{projectId} | Get one project |
+| GET | /projects/{projectId}/incident-assessments | Read the linked Incident's damage assessments |
 | PATCH | /projects/{projectId}/status | Change its status |
 | POST | /projects/{projectId}/plantings | Add a planting record |
 | GET | /projects/{projectId}/plantings | List its planting records |
@@ -24,6 +25,28 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 
 Public Gateway paths add the /recovery prefix, for example
 GET http://localhost:18080/recovery/projects.
+
+## Incident-service integration
+
+Before saving a project, Recovery validates `incidentId` by calling
+`GET /fire-incidents/{id}` through the Eureka service name `incident-service`.
+New project requests therefore need a positive numeric Incident ID. If Incident
+returns 404, Recovery returns 404 and does not save the project; if Incident
+cannot be reached, Recovery returns 503 and does not save it. Recovery persists
+the ID as a string in its own schema and never reads Incident's database directly.
+
+Use `GET /projects/{projectId}/incident-assessments` to retrieve the assessment
+list owned by Incident. Through the gateway the URL is
+`http://localhost:18080/recovery/projects/{projectId}/incident-assessments`.
+The current integration does not block project creation based on incident
+status. Full request/response details are in
+[`documentation/contracts/incident-recovery-contract.md`](../../documentation/contracts/incident-recovery-contract.md).
+
+After a project is committed, Recovery publishes `RecoveryProjectCreated` to
+RabbitMQ exchange `reverde.events` with routing key `recovery.project.created`.
+Resource and Volunteer consume that event to populate their local project
+references. For local stack runs, start the shared RabbitMQ service. If Recovery
+runs in Docker while RabbitMQ runs on Windows, set `RABBITMQ_HOST=host.docker.internal`.
 
 Recovery stores projects and planting records in PostgreSQL. On first startup,
 Flyway runs the versioned migration in `src/main/resources/db/migration`; Hibernate

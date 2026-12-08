@@ -12,9 +12,10 @@ public class OpenApiConfig {
         return new OpenAPI().info(new Info()
             .title("Reverde | Recovery & Reforestation")
             .version("1.0.0")
-            .description("Manage post-fire recovery projects and their planting records. "
-                + "This first implementation stores data in memory for local development; "
-                + "records are cleared when the service restarts. Persistent database storage "
-                + "and authentication are not configured yet. Use the centralized Gateway Swagger UI."));
+            .description("Manage post-fire recovery projects and planting records. "
+                + "Recovery validates incident references and reads incident damage assessments through "
+                + "the Incident service discovered in Eureka. New project creation also publishes "
+                + "RecoveryProjectCreated to RabbitMQ for Resource and Volunteer. "
+                + "Use the centralized Gateway Swagger UI for the public API."));
     }
 }
