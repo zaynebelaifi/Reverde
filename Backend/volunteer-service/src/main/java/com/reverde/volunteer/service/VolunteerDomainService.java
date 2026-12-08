@@ -1,12 +1,16 @@
 package com.reverde.volunteer.service;
 
 import java.util.List;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.reverde.volunteer.client.RecoveryProjectClient;
 import com.reverde.volunteer.domain.Activity;
 import com.reverde.volunteer.domain.Registration;
 import com.reverde.volunteer.domain.Volunteer;
 import com.reverde.volunteer.dto.VolunteerDtos.*;
+import com.reverde.volunteer.event.VolunteerEvents.VolunteerRegistered;
 import com.reverde.volunteer.exception.DomainConflictException;
 import com.reverde.volunteer.exception.DomainNotFoundException;
 import com.reverde.volunteer.repository.ActivityRepository;
@@ -19,9 +23,13 @@ public class VolunteerDomainService {
     private final VolunteerRepository volunteers;
     private final ActivityRepository activities;
     private final RegistrationRepository registrations;
+    private final RecoveryProjectClient recoveryProjects;
+    private final ApplicationEventPublisher events;
 
-    public VolunteerDomainService(VolunteerRepository volunteers, ActivityRepository activities, RegistrationRepository registrations) {
+    public VolunteerDomainService(VolunteerRepository volunteers, ActivityRepository activities, RegistrationRepository registrations,
+                                  RecoveryProjectClient recoveryProjects, ApplicationEventPublisher events) {
         this.volunteers = volunteers; this.activities = activities; this.registrations = registrations;
+        this.recoveryProjects = recoveryProjects; this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -45,18 +53,22 @@ public class VolunteerDomainService {
     }
 
     @Transactional(readOnly = true)
-    public List<ActivityResponse> activities(Long recoveryProjectId) {
+    public List<ActivityResponse> activities(UUID recoveryProjectId) {
         List<Activity> result = recoveryProjectId == null ? activities.findAllByOrderByDateAscNameAsc()
             : activities.findByRecoveryProjectIdOrderByDateAsc(recoveryProjectId);
         return result.stream().map(this::view).toList();
     }
     @Transactional(readOnly = true)
     public ActivityResponse activity(Long id) { return view(requireActivity(id)); }
+    /** Synchronous check with recovery-service first: nothing is saved for an unknown project (404) or when it is down (503). */
     public ActivityResponse createActivity(ActivityRequest request) {
+        recoveryProjects.assertProjectExists(request.recoveryProjectId());
         return view(activities.save(new Activity(request.recoveryProjectId(), clean(request.name()), request.date())));
     }
     public ActivityResponse updateActivity(Long id, ActivityRequest request) {
-        Activity activity = requireActivity(id); activity.update(request.recoveryProjectId(), clean(request.name()), request.date());
+        Activity activity = requireActivity(id);
+        recoveryProjects.assertProjectExists(request.recoveryProjectId());
+        activity.update(request.recoveryProjectId(), clean(request.name()), request.date());
         return view(activity);
     }
     public void deleteActivity(Long id) {
@@ -75,7 +87,12 @@ public class VolunteerDomainService {
         Volunteer volunteer = requireVolunteer(request.volunteerId()); Activity activity = requireActivity(request.activityId());
         if (registrations.existsByVolunteer_IdAndActivity_Id(volunteer.getId(), activity.getId()))
             throw new DomainConflictException("This volunteer is already registered for this activity.");
-        return view(registrations.save(new Registration(volunteer, activity)));
+        Registration saved = registrations.save(new Registration(volunteer, activity));
+        // Announced to recovery-service after commit, only when the activity belongs to a recovery project.
+        if (activity.getRecoveryProjectId() != null) {
+            events.publishEvent(VolunteerRegistered.of(saved.getId(), volunteer.getId(), activity.getId(), activity.getRecoveryProjectId()));
+        }
+        return view(saved);
     }
     public RegistrationResponse updateRegistration(Long id, RegistrationUpdate request) {
         Registration registration = requireRegistration(id); registration.setAttended(request.attended()); return view(registration);

@@ -10,9 +10,12 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI customOpenAPI() {
         return new OpenAPI().info(new Info().title("Reverde | Volunteer Coordination").version("1.0.0")
-            .description("Manage volunteer profiles, activities linked to recovery project IDs, and activity registrations. "
+            .description("Manage volunteer profiles, activities linked to recovery projects, and activity registrations. "
                 + "Registration checks both records and rejects duplicate volunteer/activity pairs. Data is stored in the "
                 + "service-owned PostgreSQL `volunteer_db`. Through the Gateway, prefix endpoints with `/volunteers`. "
-                + "RabbitMQ events and authentication are proposed future integrations and are not enabled."));
+                + "A recovery project (UUID) is checked synchronously with recovery-service (`GET /projects/{projectId}` through Eureka) "
+                + "before an activity is linked to it: unknown project 404, recovery-service unavailable 503. "
+                + "RabbitMQ: publishes `VolunteerRegistered` (key `volunteer.registered`) and consumes `RecoveryProjectCreated` "
+                + "(queue `volunteers.recovery-project-created`). See documentation/contracts/volunteer-recovery-contract.md."));
     }
 }

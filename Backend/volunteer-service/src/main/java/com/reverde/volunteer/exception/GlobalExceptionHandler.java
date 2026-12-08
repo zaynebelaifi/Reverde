@@ -19,6 +19,8 @@ public class GlobalExceptionHandler {
     ProblemDetail notFound(DomainNotFoundException ex) { return problem(HttpStatus.NOT_FOUND, "Not found", ex.getMessage()); }
     @ExceptionHandler(DomainConflictException.class)
     ProblemDetail conflict(DomainConflictException ex) { return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage()); }
+    @ExceptionHandler(DependencyUnavailableException.class)
+    ProblemDetail unavailable(DependencyUnavailableException ex) { return problem(HttpStatus.SERVICE_UNAVAILABLE, "Dependency unavailable", ex.getMessage()); }
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail integrity(DataIntegrityViolationException ex) { return problem(HttpStatus.CONFLICT, "Conflict", "The request conflicts with an existing record."); }
     @ExceptionHandler(MethodArgumentNotValidException.class)
