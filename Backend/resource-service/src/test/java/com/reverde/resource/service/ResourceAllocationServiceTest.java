@@ -18,6 +18,7 @@ import com.reverde.resource.exception.ResourceNotFoundException;
 import com.reverde.resource.repository.EquipmentRepository;
 import com.reverde.resource.repository.ResourceAllocationRepository;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,9 @@ class ResourceAllocationServiceTest {
     @Mock RecoveryProjectClient recoveryProjects;
     @Mock ApplicationEventPublisher events;
 
+    static final UUID PROJECT = UUID.fromString("3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11");
+    static final UUID UNKNOWN_PROJECT = UUID.fromString("00000000-0000-0000-0000-000000000099");
+
     ResourceAllocationService service;
     Equipment pump;
 
@@ -51,11 +55,11 @@ class ResourceAllocationServiceTest {
         when(equipment.findByIdForUpdate(18L)).thenReturn(Optional.of(pump));
         when(allocations.save(any(ResourceAllocation.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var response = service.allocate(new AllocationRequest(18L, 45L, 3, null, null));
+        var response = service.allocate(new AllocationRequest(18L, PROJECT, 3, null, null));
 
         assertThat(pump.getQuantity()).isEqualTo(2);
         assertThat(response.quantity()).isEqualTo(3);
-        assertThat(response.recoveryProjectId()).isEqualTo(45L);
+        assertThat(response.recoveryProjectId()).isEqualTo(PROJECT);
         verify(events).publishEvent(any(ResourceAllocated.class));
     }
 
@@ -64,10 +68,10 @@ class ResourceAllocationServiceTest {
         when(equipment.findByIdForUpdate(18L)).thenReturn(Optional.of(pump));
         when(allocations.save(any(ResourceAllocation.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        service.allocate(new AllocationRequest(18L, 45L, 1, null, null));
+        service.allocate(new AllocationRequest(18L, PROJECT, 1, null, null));
 
         InOrder order = inOrder(recoveryProjects, equipment);
-        order.verify(recoveryProjects).assertProjectExists(45L);
+        order.verify(recoveryProjects).assertProjectExists(PROJECT);
         order.verify(equipment).findByIdForUpdate(18L);
     }
 
@@ -75,7 +79,7 @@ class ResourceAllocationServiceTest {
     void rejectsWhenStockIsInsufficient() {
         when(equipment.findByIdForUpdate(18L)).thenReturn(Optional.of(pump));
 
-        assertThatThrownBy(() -> service.allocate(new AllocationRequest(18L, 45L, 6, null, null)))
+        assertThatThrownBy(() -> service.allocate(new AllocationRequest(18L, PROJECT, 6, null, null)))
                 .isInstanceOf(InsufficientStockException.class);
         assertThat(pump.getQuantity()).isEqualTo(5);
         verify(allocations, never()).save(any());
@@ -84,18 +88,18 @@ class ResourceAllocationServiceTest {
 
     @Test
     void propagatesUnknownRecoveryProject() {
-        doThrow(new ResourceNotFoundException("Recovery project", 99L)).when(recoveryProjects).assertProjectExists(99L);
+        doThrow(new ResourceNotFoundException("Recovery project", UNKNOWN_PROJECT)).when(recoveryProjects).assertProjectExists(UNKNOWN_PROJECT);
 
-        assertThatThrownBy(() -> service.allocate(new AllocationRequest(18L, 99L, 1, null, null)))
+        assertThatThrownBy(() -> service.allocate(new AllocationRequest(18L, UNKNOWN_PROJECT, 1, null, null)))
                 .isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(equipment);
     }
 
     @Test
     void propagatesRecoveryServiceOutage() {
-        doThrow(new DependencyUnavailableException("down", null)).when(recoveryProjects).assertProjectExists(45L);
+        doThrow(new DependencyUnavailableException("down", null)).when(recoveryProjects).assertProjectExists(PROJECT);
 
-        assertThatThrownBy(() -> service.allocate(new AllocationRequest(18L, 45L, 1, null, null)))
+        assertThatThrownBy(() -> service.allocate(new AllocationRequest(18L, PROJECT, 1, null, null)))
                 .isInstanceOf(DependencyUnavailableException.class);
     }
 }

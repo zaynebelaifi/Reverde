@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.UUID;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,10 +32,10 @@ public class ResourceAllocationController {
 
     @GetMapping
     @Operation(summary = "Search allocations (paginated)",
-            description = "Filter by equipmentId, recoveryProjectId and status, e.g. ?recoveryProjectId=45&status=ACTIVE")
+            description = "Filter by equipmentId, recoveryProjectId and status, e.g. ?recoveryProjectId={uuid}&status=ACTIVE")
     public Page<AllocationResponse> search(
             @RequestParam(required = false) Long equipmentId,
-            @RequestParam(required = false) Long recoveryProjectId,
+            @RequestParam(required = false) UUID recoveryProjectId,
             @RequestParam(required = false) AllocationStatus status,
             @ParameterObject @PageableDefault(size = 20, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
         return service.search(equipmentId, recoveryProjectId, status, pageable);
@@ -48,7 +49,9 @@ public class ResourceAllocationController {
 
     @PostMapping
     @Operation(summary = "Allocate equipment",
-            description = "Reserves stock. 404 if the equipment or recovery project is unknown, "
+            description = "Synchronous step: when recoveryProjectId is given, the project is checked in recovery-service "
+                    + "(REST through Eureka) before stock is reserved. Asynchronous step: ResourceAllocated is published "
+                    + "to RabbitMQ after commit. 404 if the equipment or recovery project is unknown, "
                     + "409 if stock is insufficient or the equipment is not usable, 503 if recovery-service is down.")
     public ResponseEntity<AllocationResponse> allocate(@Valid @RequestBody AllocationRequest request) {
         AllocationResponse created = service.allocate(request);

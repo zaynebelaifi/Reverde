@@ -35,7 +35,7 @@
   @for (a of active(); track a.id) {
    <div class="fr-item static">
     <span class="fr-qty">{{a.quantity}}</span>
-    <span class="fr-copy"><strong>{{a.equipmentName}}</strong><small>{{a.recoveryProjectId ? 'Project #' + a.recoveryProjectId : 'No project'}} · since {{a.allocatedOn | date:'mediumDate'}}</small>@if (a.notes) {<small>{{a.notes}}</small>}</span>
+    <span class="fr-copy"><strong>{{a.equipmentName}}</strong><small>{{a.recoveryProjectId ? projectName(a.recoveryProjectId) : 'No project'}} · since {{a.allocatedOn | date:'mediumDate'}}</small>@if (a.notes) {<small>{{a.notes}}</small>}</span>
     <ion-button size="small" fill="outline" (click)="giveBack(a)" [disabled]="saving()">Return</ion-button>
    </div>
   } @empty {<p class="hint center">No equipment is currently in the field.</p>}
@@ -59,7 +59,7 @@
    @case ('allocate') {
     <div class="mobile-eyebrow">ALLOCATE</div><h2>{{sheet.item.name}}</h2><p class="hint">{{sheet.item.quantity}} unit(s) available.</p>
     <ion-input label="Quantity" labelPlacement="stacked" type="number" min="1" [(ngModel)]="allocation.quantity"></ion-input>
-    <ion-input label="Recovery project #" labelPlacement="stacked" type="number" min="1" placeholder="45" [(ngModel)]="allocation.recoveryProjectId"></ion-input>
+    <label class="fr-select">Recovery project<select [(ngModel)]="allocation.recoveryProjectId"><option [ngValue]="null">No project</option>@for (p of projects(); track p.id) {<option [ngValue]="p.id">{{p.name}}</option>}</select></label>
     <ion-textarea label="Notes" labelPlacement="stacked" placeholder="Where and why" [(ngModel)]="allocation.notes"></ion-textarea>
     @if (sheetError()) {<p class="fr-error" role="alert">{{sheetError()}}</p>}
     <ion-button expand="block" (click)="allocate()" [disabled]="saving() || !allocation.quantity">{{saving() ? 'Allocating…' : 'Confirm allocation'}}</ion-button>

@@ -5,7 +5,7 @@ import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
 import {
   Allocation, AllocationFilter, AllocationRequest, AllocationUpdate, Category, CategoryRequest, Equipment,
-  EquipmentFilter, EquipmentRequest, InventoryStats, Page, StockAdjustment, clean, problemMessage, toQuery
+  EquipmentFilter, EquipmentRequest, InventoryStats, Page, RecoveryProjectRef, StockAdjustment, clean, problemMessage, toQuery
 } from './resource-model';
 
 /** Thrown for every failed call; message is ready to display. */
@@ -53,4 +53,7 @@ export class ResourceApi {
   returnAllocation(id: number) { return this.call(this.http.post<Allocation>(this.url(`/api/resource-allocations/${id}/return`), null)); }
   cancelAllocation(id: number) { return this.call(this.http.post<Allocation>(this.url(`/api/resource-allocations/${id}/cancel`), null)); }
   deleteAllocation(id: number) { return this.call(this.http.delete<void>(this.url(`/api/resource-allocations/${id}`))); }
+
+  /** Recovery projects, read synchronously from recovery-service's own endpoint (GET /recovery/projects). */
+  recoveryProjects() { return this.call(this.http.get<RecoveryProjectRef[]>(gatewayUrl(this.gateway.base(), 'recovery', '/projects'))); }
 }

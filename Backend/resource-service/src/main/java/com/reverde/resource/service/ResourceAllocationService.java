@@ -16,6 +16,7 @@ import com.reverde.resource.repository.EquipmentRepository;
 import com.reverde.resource.repository.ResourceAllocationRepository;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -52,7 +53,7 @@ public class ResourceAllocationService {
         this.events = events;
     }
 
-    public Page<AllocationResponse> search(Long equipmentId, Long recoveryProjectId, AllocationStatus status,
+    public Page<AllocationResponse> search(Long equipmentId, UUID recoveryProjectId, AllocationStatus status,
                                            Pageable pageable) {
         Specification<ResourceAllocation> spec = Specification.where(null);
         if (equipmentId != null) {
@@ -93,8 +94,8 @@ public class ResourceAllocationService {
                 saved.getQuantity(), item.getId(), saved.getRecoveryProjectId());
 
         // 4. Events are delivered after commit (see ResourceEventPublisher).
-        events.publishEvent(ResourceAllocated.of(saved.getId(), item.getId(), saved.getRecoveryProjectId(),
-                saved.getQuantity()));
+        events.publishEvent(ResourceAllocated.of(saved.getId(), item.getId(), item.getName(),
+                saved.getRecoveryProjectId(), saved.getQuantity()));
         equipmentService.notifyIfLowStock(item, wasLow);
         return ResourceMapper.toResponse(saved);
     }

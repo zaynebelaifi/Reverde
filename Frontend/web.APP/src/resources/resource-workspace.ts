@@ -4,8 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { ResourceApi, ResourceError } from '../../../shared/resource-api';
 import {
   Allocation, AllocationRequest, AllocationStatus, AllocationUpdate, CONDITIONS, Category, CategoryRequest, Equipment,
-  EquipmentCondition, EquipmentRequest, InventoryStats, Page, STATUSES, conditionLabel, emptyAllocation, emptyEquipment,
-  isAllocatable, stockLevel, utilisation
+  EquipmentCondition, EquipmentRequest, InventoryStats, Page, RecoveryProjectRef, STATUSES, conditionLabel, emptyAllocation, emptyEquipment,
+  isAllocatable, projectLabel, stockLevel, utilisation
 } from '../../../shared/resource-model';
 
 type Tab = 'dashboard' | 'equipment' | 'allocations' | 'categories';
@@ -54,6 +54,9 @@ export class ResourceWorkspace implements OnInit {
   readonly allocationPage = signal<Page<Allocation> | null>(null);
   readonly history = signal<Allocation[]>([]);
   readonly allocatable = signal<Equipment[]>([]);
+  /** Projects read from recovery-service (GET /recovery/projects), used to pick and to name projects. */
+  readonly projects = signal<RecoveryProjectRef[]>([]);
+  readonly projectName = (id: string | null) => projectLabel(id, this.projects());
 
   readonly utilisation = computed(() => { const s = this.stats(); return s ? utilisation(s) : 0; });
   readonly maxCategoryUnits = computed(() => Math.max(1, ...(this.stats()?.byCategory ?? []).map(c => c.availableUnits)));
@@ -61,7 +64,7 @@ export class ResourceWorkspace implements OnInit {
   readonly selectedForAllocation = computed(() => this.allocatable().find(e => e.id === this.allocationForm.equipmentId) ?? null);
 
   equipmentFilter = { name: '', categoryId: null as number | null, condition: '' as EquipmentCondition | '', location: '', lowStock: false, page: 0, size: 8, sort: 'name,asc' };
-  allocationFilter = { status: '' as AllocationStatus | '', recoveryProjectId: null as number | null, equipmentId: null as number | null, page: 0, size: 8, sort: 'id,desc' };
+  allocationFilter = { status: '' as AllocationStatus | '', recoveryProjectId: null as string | null, equipmentId: null as number | null, page: 0, size: 8, sort: 'id,desc' };
   equipmentForm: EquipmentRequest = emptyEquipment();
   categoryForm: CategoryRequest = { name: '', description: '' };
   stockForm = { delta: 1 as number | null, reason: '' };
@@ -82,7 +85,7 @@ export class ResourceWorkspace implements OnInit {
       switch (this.tab()) {
         case 'dashboard': await Promise.all([categories, this.loadDashboard()]); break;
         case 'equipment': await Promise.all([categories, this.loadEquipment()]); break;
-        case 'allocations': await Promise.all([categories, this.loadAllocations(), this.loadAllocatable()]); break;
+        case 'allocations': await Promise.all([categories, this.loadAllocations(), this.loadAllocatable(), this.loadProjects()]); break;
         case 'categories': await categories; break;
       }
     } catch (error) { this.loadError.set(this.message(error)); }
@@ -94,6 +97,8 @@ export class ResourceWorkspace implements OnInit {
   }
   private async loadEquipment() { this.equipmentPage.set(await this.api.equipment(this.equipmentFilter)); }
   private async loadAllocations() { this.allocationPage.set(await this.api.allocations(this.allocationFilter)); }
+  /** Optional: the list only helps to choose; a pasted project UUID still works if it is empty. */
+  private loadProjects() { return this.api.recoveryProjects().then(list => this.projects.set(list)).catch(() => this.projects.set([])); }
   private async loadAllocatable() {
     const page = await this.api.equipment({ size: 200, sort: 'name,asc' });
     this.allocatable.set(page.content.filter(item => isAllocatable(item.condition) && item.quantity > 0));
@@ -124,6 +129,7 @@ export class ResourceWorkspace implements OnInit {
   }
   async newAllocation(item?: Equipment) {
     if (!this.allocatable().length || item) await this.loadAllocatable().catch(error => this.toast('error', this.message(error)));
+    await this.loadProjects();
     this.allocationForm = emptyAllocation();
     this.allocationForm.equipmentId = item && this.allocatable().some(e => e.id === item.id) ? item.id : this.allocatable()[0]?.id ?? null;
     this.openDialog({ kind: 'allocate' });
@@ -147,7 +153,7 @@ export class ResourceWorkspace implements OnInit {
   }
   saveAllocation() {
     return this.submit(this.api.allocate(this.allocationForm),
-      saved => `${saved.quantity} × ${saved.equipmentName} allocated${saved.recoveryProjectId ? ' to project #' + saved.recoveryProjectId : ''}.`);
+      saved => `${saved.quantity} × ${saved.equipmentName} allocated${saved.recoveryProjectId ? ' to ' + this.projectName(saved.recoveryProjectId) : ''}.`);
   }
   saveAllocationEdit(allocation: Allocation) {
     return this.submit(this.api.updateAllocation(allocation.id, this.allocationEdit), saved => `Allocation #${saved.id} updated.`);

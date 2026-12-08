@@ -3,6 +3,7 @@ package com.reverde.resource.client;
 import com.reverde.resource.config.ResourceProperties;
 import com.reverde.resource.exception.DependencyUnavailableException;
 import com.reverde.resource.exception.ResourceNotFoundException;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -14,11 +15,13 @@ import org.springframework.web.client.RestClientException;
 /**
  * Synchronous REST call to recovery-service, located through Eureka
  * ({@code http://recovery-service} is resolved by the Spring Cloud load balancer).
- * Implements steps 4-6 of the "allocate equipment" sequence diagram.
+ * Contract: {@code GET /projects/{projectId}} with a UUID, 200 if the project exists, 404 if not.
+ * See documentation/contracts/resource-recovery-contract.md (section 1).
  */
 @Component
 public class RecoveryProjectClient {
 
+    static final String PROJECT_PATH = "/projects/{projectId}";
     private static final Logger log = LoggerFactory.getLogger(RecoveryProjectClient.class);
 
     private final RestClient restClient;
@@ -30,12 +33,12 @@ public class RecoveryProjectClient {
     }
 
     /**
-     * Ensures the recovery project exists.
+     * Ensures the recovery project exists before equipment is reserved for it.
      *
-     * @throws ResourceNotFoundException      if recovery-service answers 404
-     * @throws DependencyUnavailableException if recovery-service cannot be reached
+     * @throws ResourceNotFoundException      if recovery-service answers 404 (allocation answers 404)
+     * @throws DependencyUnavailableException if recovery-service cannot be reached (allocation answers 503)
      */
-    public void assertProjectExists(Long recoveryProjectId) {
+    public void assertProjectExists(UUID recoveryProjectId) {
         if (recoveryProjectId == null) {
             return;
         }
@@ -45,9 +48,10 @@ public class RecoveryProjectClient {
         }
         try {
             restClient.get()
-                    .uri("/api/recovery-projects/{id}", recoveryProjectId)
+                    .uri(PROJECT_PATH, recoveryProjectId)
                     .retrieve()
                     .toBodilessEntity();
+            log.info("Recovery project {} confirmed by recovery-service", recoveryProjectId);
         } catch (HttpClientErrorException ex) {
             if (ex.getStatusCode() == HttpStatus.NOT_FOUND) {
                 throw new ResourceNotFoundException("Recovery project", recoveryProjectId);

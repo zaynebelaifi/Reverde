@@ -29,15 +29,18 @@ export interface EquipmentRequest {
 export interface StockAdjustment { delta: number; reason: string | null; }
 
 export interface Allocation {
-  id: number; equipmentId: number; equipmentName: string; recoveryProjectId: number | null; quantity: number;
+  id: number; equipmentId: number; equipmentName: string; recoveryProjectId: string | null; quantity: number;
   allocatedOn: string; returnedOn: string | null; status: AllocationStatus; notes: string | null;
   createdAt: string; updatedAt: string;
 }
 export interface AllocationRequest {
-  equipmentId: number | null; recoveryProjectId: number | null; quantity: number | null;
+  equipmentId: number | null; recoveryProjectId: string | null; quantity: number | null;
   allocatedOn: string | null; notes: string | null;
 }
-export interface AllocationUpdate { recoveryProjectId: number | null; quantity: number | null; allocatedOn: string; notes: string | null; }
+export interface AllocationUpdate { recoveryProjectId: string | null; quantity: number | null; allocatedOn: string; notes: string | null; }
+
+/** Recovery project as returned by recovery-service: GET /recovery/projects (only the fields used here). */
+export interface RecoveryProjectRef { id: string; name: string; incidentId: string | null; status: string; }
 
 export interface CategoryStock { category: string; equipmentItems: number; availableUnits: number; }
 export interface InventoryStats {
@@ -47,7 +50,7 @@ export interface InventoryStats {
 export interface Page<T> { content: T[]; page: { size: number; number: number; totalElements: number; totalPages: number; }; }
 
 export interface EquipmentFilter { name?: string; categoryId?: number | null; condition?: EquipmentCondition | ''; location?: string; lowStock?: boolean; page?: number; size?: number; sort?: string; }
-export interface AllocationFilter { equipmentId?: number | null; recoveryProjectId?: number | null; status?: AllocationStatus | ''; page?: number; size?: number; sort?: string; }
+export interface AllocationFilter { equipmentId?: number | null; recoveryProjectId?: string | null; status?: AllocationStatus | ''; page?: number; size?: number; sort?: string; }
 
 /** RFC 7807 body returned by resource-service. */
 export interface Problem { title?: string; detail?: string; status?: number; errors?: Record<string, string>; available?: number; requested?: number; }
@@ -77,6 +80,12 @@ export function problemMessage(status: number | undefined, body: unknown): strin
   if (status === 503) return 'Resource service unavailable. Start it and check Eureka.';
   if (status === 404) return 'Record not found.';
   return problem.title ?? 'The request failed. Please try again.';
+}
+
+/** Shows a recovery project by name when it is known, otherwise by the start of its UUID. */
+export function projectLabel(id: string | null | undefined, projects: Pick<RecoveryProjectRef, 'id' | 'name'>[] = []): string {
+  if (!id) return '—';
+  return projects.find(project => project.id === id)?.name ?? `Project ${id.slice(0, 8)}…`;
 }
 
 export function conditionLabel(condition: EquipmentCondition): string {

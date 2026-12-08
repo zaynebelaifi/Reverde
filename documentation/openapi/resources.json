@@ -13,6 +13,10 @@
                 ],
     "tags":  [
                  {
+                     "name":  "Recovery projects (received)",
+                     "description":  "Projects announced by recovery-service through RabbitMQ (RecoveryProjectCreated)"
+                 },
+                 {
                      "name":  "Resource categories",
                      "description":  "Categories used to classify equipment"
                  },
@@ -379,7 +383,7 @@
                                                                              "Resource allocations"
                                                                          ],
                                                                 "summary":  "Search allocations (paginated)",
-                                                                "description":  "Filter by equipmentId, recoveryProjectId and status, e.g. ?recoveryProjectId=45\u0026status=ACTIVE",
+                                                                "description":  "Filter by equipmentId, recoveryProjectId and status, e.g. ?recoveryProjectId={uuid}\u0026status=ACTIVE",
                                                                 "operationId":  "search",
                                                                 "parameters":  [
                                                                                    {
@@ -396,8 +400,8 @@
                                                                                        "in":  "query",
                                                                                        "required":  false,
                                                                                        "schema":  {
-                                                                                                      "type":  "integer",
-                                                                                                      "format":  "int64"
+                                                                                                      "type":  "string",
+                                                                                                      "format":  "uuid"
                                                                                                   }
                                                                                    },
                                                                                    {
@@ -469,7 +473,7 @@
                                                                               "Resource allocations"
                                                                           ],
                                                                  "summary":  "Allocate equipment",
-                                                                 "description":  "Reserves stock. 404 if the equipment or recovery project is unknown, 409 if stock is insufficient or the equipment is not usable, 503 if recovery-service is down.",
+                                                                 "description":  "Synchronous step: when recoveryProjectId is given, the project is checked in recovery-service (REST through Eureka) before stock is reserved. Asynchronous step: ResourceAllocated is published to RabbitMQ after commit. 404 if the equipment or recovery project is unknown, 409 if stock is insufficient or the equipment is not usable, 503 if recovery-service is down.",
                                                                  "operationId":  "allocate",
                                                                  "requestBody":  {
                                                                                      "content":  {
@@ -764,6 +768,31 @@
                                                            }
                                          }
                              },
+                  "/api/recovery-projects":  {
+                                                 "get":  {
+                                                             "tags":  [
+                                                                          "Recovery projects (received)"
+                                                                      ],
+                                                             "summary":  "List the recovery projects received asynchronously",
+                                                             "description":  "Local read model filled by the RecoveryProjectCreated consumer; newest first. Used to choose a project when allocating equipment.",
+                                                             "operationId":  "findAll_1",
+                                                             "responses":  {
+                                                                               "200":  {
+                                                                                           "description":  "OK",
+                                                                                           "content":  {
+                                                                                                           "*/*":  {
+                                                                                                                       "schema":  {
+                                                                                                                                      "type":  "array",
+                                                                                                                                      "items":  {
+                                                                                                                                                    "$ref":  "#/components/schemas/RecoveryProjectRef"
+                                                                                                                                                }
+                                                                                                                                  }
+                                                                                                                   }
+                                                                                                       }
+                                                                                       }
+                                                                           }
+                                                         }
+                                             },
                   "/api/equipment/{id}/allocations":  {
                                                           "get":  {
                                                                       "tags":  [
@@ -936,9 +965,9 @@
                                                                        "type":  "object",
                                                                        "properties":  {
                                                                                           "recoveryProjectId":  {
-                                                                                                                    "type":  "integer",
-                                                                                                                    "format":  "int64",
-                                                                                                                    "example":  45
+                                                                                                                    "type":  "string",
+                                                                                                                    "format":  "uuid",
+                                                                                                                    "example":  "3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11"
                                                                                                                 },
                                                                                           "quantity":  {
                                                                                                            "type":  "integer",
@@ -972,8 +1001,8 @@
                                                                                                            "type":  "string"
                                                                                                        },
                                                                                      "recoveryProjectId":  {
-                                                                                                               "type":  "integer",
-                                                                                                               "format":  "int64"
+                                                                                                               "type":  "string",
+                                                                                                               "format":  "uuid"
                                                                                                            },
                                                                                      "quantity":  {
                                                                                                       "type":  "integer",
@@ -1133,10 +1162,10 @@
                                                                                                         "example":  1
                                                                                                     },
                                                                                     "recoveryProjectId":  {
-                                                                                                              "type":  "integer",
-                                                                                                              "description":  "Optional RecoveryProject.id owned by recovery-service",
-                                                                                                              "format":  "int64",
-                                                                                                              "example":  45
+                                                                                                              "type":  "string",
+                                                                                                              "description":  "Optional RecoveryProject.id (UUID) owned by recovery-service",
+                                                                                                              "format":  "uuid",
+                                                                                                              "example":  "3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11"
                                                                                                           },
                                                                                     "quantity":  {
                                                                                                      "type":  "integer",
@@ -1244,6 +1273,34 @@
                                                                                                         }
                                                                                            }
                                                                         },
+                                       "RecoveryProjectRef":  {
+                                                                  "type":  "object",
+                                                                  "properties":  {
+                                                                                     "id":  {
+                                                                                                "type":  "string",
+                                                                                                "format":  "uuid",
+                                                                                                "example":  "3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11"
+                                                                                            },
+                                                                                     "name":  {
+                                                                                                  "type":  "string",
+                                                                                                  "example":  "Tabarka replanting 2026"
+                                                                                              },
+                                                                                     "incidentId":  {
+                                                                                                        "type":  "string",
+                                                                                                        "example":  "6"
+                                                                                                    },
+                                                                                     "announcedAt":  {
+                                                                                                         "type":  "string",
+                                                                                                         "description":  "When recovery-service created the project",
+                                                                                                         "format":  "date-time"
+                                                                                                     },
+                                                                                     "receivedAt":  {
+                                                                                                        "type":  "string",
+                                                                                                        "description":  "When this service received the RecoveryProjectCreated event",
+                                                                                                        "format":  "date-time"
+                                                                                                    }
+                                                                                 }
+                                                              },
                                        "PagedModelEquipmentResponse":  {
                                                                            "type":  "object",
                                                                            "properties":  {
