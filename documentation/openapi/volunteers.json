@@ -2,7 +2,7 @@
   "openapi": "3.0.1",
   "info": {
     "title": "Reverde | Volunteer Coordination",
-    "description": "Manage volunteer profiles, activities linked to recovery project IDs, and activity registrations. Registration checks both records and rejects duplicate volunteer/activity pairs. Data is stored in the service-owned PostgreSQL `volunteer_db`. Through the Gateway, prefix endpoints with `/volunteers`. RabbitMQ events and authentication are proposed future integrations and are not enabled.",
+    "description": "Manage volunteer profiles, activities linked to recovery projects, and activity registrations. Registration checks both records and rejects duplicate volunteer/activity pairs. Data is stored in the service-owned PostgreSQL `volunteer_db`. Through the Gateway, prefix endpoints with `/volunteers`. A recovery project (UUID) is checked synchronously with recovery-service (`GET /projects/{projectId}` through Eureka) before an activity is linked to it: unknown project 404, recovery-service unavailable 503. RabbitMQ: publishes `VolunteerRegistered` (key `volunteer.registered`) and consumes `RecoveryProjectCreated` (queue `volunteers.recovery-project-created`). See documentation/contracts/volunteer-recovery-contract.md.",
     "version": "1.0.0"
   },
   "servers": [
@@ -19,6 +19,10 @@
     {
       "name": "Registrations",
       "description": "Register volunteers for activities and track attendance."
+    },
+    {
+      "name": "Recovery projects (received)",
+      "description": "Projects announced by recovery-service through RabbitMQ (RecoveryProjectCreated)."
     },
     {
       "name": "Volunteers",
@@ -226,6 +230,7 @@
           "Activities"
         ],
         "summary": "Update an activity",
+        "description": "The recovery project, when given, is checked again with recovery-service (404 / 503 as on creation).",
         "operationId": "update_2",
         "parameters": [
           {
@@ -424,8 +429,8 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -450,6 +455,7 @@
           "Activities"
         ],
         "summary": "Create an activity",
+        "description": "When recoveryProjectId is given, the project is checked synchronously with recovery-service (GET /projects/{projectId} through Eureka): unknown project 404, recovery-service unavailable 503.",
         "operationId": "create_2",
         "requestBody": {
           "content": {
@@ -490,6 +496,31 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceIdentity"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/recovery-projects": {
+      "get": {
+        "tags": [
+          "Recovery projects (received)"
+        ],
+        "summary": "List the recovery projects received asynchronously",
+        "description": "Local read model filled by the RecoveryProjectCreated consumer, newest first.",
+        "operationId": "findAll",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecoveryProjectRefResponse"
+                  }
                 }
               }
             }
@@ -575,8 +606,8 @@
             "type": "string"
           },
           "recoveryProjectId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "activityDate": {
             "type": "string",
@@ -595,8 +626,8 @@
         "type": "object",
         "properties": {
           "recoveryProjectId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "name": {
             "maxLength": 160,
@@ -617,8 +648,8 @@
             "format": "int64"
           },
           "recoveryProjectId": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           },
           "name": {
             "type": "string"
@@ -677,6 +708,29 @@
           }
         },
         "description": "Identity of the instance that answered the request."
+      },
+      "RecoveryProjectRefResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "incidentId": {
+            "type": "string"
+          },
+          "announcedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     }
   }
