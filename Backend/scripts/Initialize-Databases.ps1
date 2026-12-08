@@ -21,8 +21,12 @@ function Get-Setting([string]$Name, [string]$Default) {
     return $value
 }
 if (!$SkipDocker) {
+    # docker writes progress to stderr; Windows PowerShell 5.1 would stop on it, so rely on the exit code only.
+    $ErrorActionPreference = 'Continue'
     & docker compose -f $compose up -d --wait resource-db
-    if ($LASTEXITCODE) { throw 'Project PostgreSQL could not start on 5432. Keep the separate Windows PostgreSQL service stopped.' }
+    $dockerExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($dockerExit) { throw 'Project PostgreSQL could not start on 5432. Keep the separate Windows PostgreSQL service stopped.' }
 }
 
 $incidentPassword = [IO.File]::ReadAllText((Join-Path $secrets 'app-password.txt')).Trim()
@@ -61,8 +65,11 @@ try {
         $sql += "SELECT format('ALTER SCHEMA public OWNER TO %I', :'$userVar') \gexec"
     }
     $dockerArgs += @('resource-db', 'psql', '-U', 'reverde', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1')
+    $ErrorActionPreference = 'Continue'
     ($sql -join "`n") | & docker @dockerArgs
-    if ($LASTEXITCODE) { throw 'Database provisioning failed; existing databases were not dropped.' }
+    $provisionExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($provisionExit) { throw 'Database provisioning failed; existing databases were not dropped.' }
 } finally {
     foreach ($key in $previous.Keys) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
 }

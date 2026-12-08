@@ -40,12 +40,18 @@ services:
       retries: 10
     restart: unless-stopped
   rabbitmq:
+    # Asynchronous events between services (exchange reverde.events). Started by scripts/Start-Reverde.ps1.
     image: rabbitmq:3.13-management-alpine
     container_name: reverde-rabbitmq
     profiles: ["messaging"]
     ports:
       - "5672:5672"
       - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     restart: unless-stopped
 
 volumes:

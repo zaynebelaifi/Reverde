@@ -33,6 +33,13 @@ if(!$SkipDatabase){
  if(!$?){throw "Database setup failed. See $runtime/databases.log"}
  Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db'
 }
+# RabbitMQ carries the asynchronous events between services (also started with -SkipDatabase).
+# docker writes progress to stderr: Windows PowerShell 5.1 must not treat it as an error, so only the exit code is checked.
+$previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
+& docker compose -f (Join-Path $backend 'docker-compose.yml') --profile messaging up -d --wait rabbitmq *> (Join-Path $runtime 'rabbitmq.log')
+$rabbitExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
+if($rabbitExit){throw "RabbitMQ did not start. See $runtime/rabbitmq.log"}
+Write-Output 'RabbitMQ ready on 5672 (management UI http://localhost:15672, guest/guest)'
 if(!$SkipBuild){foreach($definition in $definitions){
  $directory=Join-Path $backend $definition[0]
  & "$directory/mvnw.cmd" -B -f "$directory/pom.xml" compile dependency:build-classpath '-DincludeScope=runtime' '-Dmdep.outputFile=target/integration-classpath.txt' *> (Join-Path $runtime "$($definition[0])-build.log")
