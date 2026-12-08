@@ -14,7 +14,7 @@ ResourceCategory 1 ──── 0..* Equipment 1 ──── 0..* ResourceAlloc
 |---|---|---|
 | `ResourceCategory` | id, name (unique), description | Cannot be deleted while it contains equipment |
 | `Equipment` | id, category, name, description, **quantity** (units available), **minimumStock**, condition, location, version | Low stock when `quantity <= minimumStock`; `@Version` optimistic locking |
-| `ResourceAllocation` | id, equipment, **recoveryProjectId**, quantity, allocatedOn, returnedOn, status, notes | `ACTIVE` reserves stock; `RETURNED` / `CANCELLED` release it |
+| `ResourceAllocation` | id, equipment, **recoveryProjectId** (UUID), quantity, allocatedOn, returnedOn, status, notes | `ACTIVE` reserves stock; `RETURNED` / `CANCELLED` release it |
 
 * `EquipmentCondition`: `NEW`, `GOOD`, `FAIR` (allocatable), `NEEDS_REPAIR`, `OUT_OF_SERVICE` (not allocatable).
 * `recoveryProjectId` is a **cross-service reference**: a plain ID column, not a foreign key, because `RecoveryProject` lives in `recovery_db`.
@@ -37,6 +37,7 @@ Paths below are the service paths. Through the gateway, prefix them with **`/res
 | GET | `/api/equipment/{id}/allocations` | Allocation history of one item |
 | GET | `/api/resource-allocations?equipmentId=&recoveryProjectId=&status=` | Paginated search |
 | POST | `/api/resource-allocations` | **Allocate** `{equipmentId, recoveryProjectId, quantity}` → 201 + `Location` |
+| GET | `/api/recovery-projects` | Recovery projects received through `RecoveryProjectCreated` events (empty until recovery-service publishes them) |
 | GET/PUT | `/api/resource-allocations/{id}` | Read / change an ACTIVE allocation (stock difference reserved or released) |
 | POST | `/api/resource-allocations/{id}/return` | Equipment came back → stock released |
 | POST | `/api/resource-allocations/{id}/cancel` | Cancel → stock released |
@@ -48,11 +49,11 @@ Behind the gateway, `Location` headers and Swagger server URLs point to `http://
 
 ## Allocation workflow (diagrams 15 and 16)
 
-1. *(optional)* Check the recovery project with `GET http://recovery-service/api/recovery-projects/{id}`, a REST call through Eureka with a `@LoadBalanced` `RestClient`. Enable it with `RECOVERY_VALIDATION_ENABLED=true` once recovery-service exposes that endpoint.
+1. Check the recovery project with `GET http://recovery-service/projects/{id}` (UUID), a synchronous REST call through Eureka with a `@LoadBalanced` `RestClient` (2 s / 3 s timeouts). Unknown project → `404`, recovery-service down → `503`. Switch: `RECOVERY_VALIDATION_ENABLED` (default `true`).
 2. Lock the equipment row (`SELECT … FOR UPDATE`) so concurrent requests never allocate the same units.
 3. Check the condition and the available quantity (409 `Insufficient stock` with `available` / `requested`).
 4. Reserve the stock and insert the `ResourceAllocation` in the same transaction.
-5. After commit, publish **`ResourceAllocated`** (`reverde.events`, key `resource.allocated`), plus **`LowStockDetected`** (`resource.low-stock`) when an item crosses its threshold. RabbitMQ publishing is enabled with `RESOURCE_EVENTS_ENABLED=true`; otherwise the events are logged.
+5. After commit, publish **`ResourceAllocated`** (`reverde.events`, key `resource.allocated`), plus **`LowStockDetected`** (`resource.low-stock`) when an item crosses its threshold. The service also has a consumer ready for **`RecoveryProjectCreated`** (queue `resources.recovery-project-created`, read model `GET /api/recovery-projects`), for when recovery-service publishes it. Full contract: [`documentation/contracts/resource-recovery-contract.md`](../../documentation/contracts/resource-recovery-contract.md).
 
 ## Clients
 
@@ -76,8 +77,8 @@ Flyway creates the schema (`V1__create_resource_schema.sql`) and loads demo data
 |---|---|
 | `RESOURCE_DB_URL` / `RESOURCE_DB_USER` / `RESOURCE_DB_PASSWORD` | `jdbc:postgresql://localhost:5432/resource_db` / `reverde` / `reverde` |
 | `EUREKA_URL` | `http://localhost:8761/eureka/` |
-| `RECOVERY_VALIDATION_ENABLED` | `false` |
-| `RESOURCE_EVENTS_ENABLED` | `false` (use with `docker compose --profile messaging up -d`) |
+| `RECOVERY_VALIDATION_ENABLED` | `true` |
+| `RESOURCE_EVENTS_ENABLED` | `true` (RabbitMQ is started by `Start-Reverde.ps1`; if it is down, REST still works and events are only logged as errors) |
 
 ## Tests
 
@@ -91,6 +92,6 @@ Flyway creates the schema (`V1__create_resource_schema.sql`) and loads demo data
 
 ```powershell
 Invoke-RestMethod http://localhost:18080/resources/api/equipment/stats
-Invoke-RestMethod http://localhost:18080/resources/api/resource-allocations -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":45,"quantity":3}'
+Invoke-RestMethod http://localhost:18080/resources/api/resource-allocations -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":"<project uuid>","quantity":3}'
 Invoke-RestMethod http://localhost:18080/resources/api/equipment/low-stock
 ```

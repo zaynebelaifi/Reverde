@@ -2,6 +2,7 @@ package com.reverde.resource.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Assigns a quantity of one equipment item, optionally to a recovery project.
@@ -21,7 +22,7 @@ public class ResourceAllocation extends AuditableEntity {
     private Equipment equipment;
 
     @Column(name = "recovery_project_id")
-    private Long recoveryProjectId;
+    private UUID recoveryProjectId;
 
     @Column(nullable = false)
     private Integer quantity;
@@ -41,7 +42,7 @@ public class ResourceAllocation extends AuditableEntity {
 
     protected ResourceAllocation() { }
 
-    public ResourceAllocation(Equipment equipment, Long recoveryProjectId, Integer quantity,
+    public ResourceAllocation(Equipment equipment, UUID recoveryProjectId, Integer quantity,
                               LocalDate allocatedOn, String notes) {
         this.equipment = equipment;
         this.recoveryProjectId = recoveryProjectId;
@@ -66,8 +67,8 @@ public class ResourceAllocation extends AuditableEntity {
 
     public Long getId() { return id; }
     public Equipment getEquipment() { return equipment; }
-    public Long getRecoveryProjectId() { return recoveryProjectId; }
-    public void setRecoveryProjectId(Long recoveryProjectId) { this.recoveryProjectId = recoveryProjectId; }
+    public UUID getRecoveryProjectId() { return recoveryProjectId; }
+    public void setRecoveryProjectId(UUID recoveryProjectId) { this.recoveryProjectId = recoveryProjectId; }
     public Integer getQuantity() { return quantity; }
     public void setQuantity(Integer quantity) { this.quantity = quantity; }
     public LocalDate getAllocatedOn() { return allocatedOn; }

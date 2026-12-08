@@ -22,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class ResourceApiIntegrationTests {
 
+    /** A recovery project id (UUID, as in recovery-service). The remote check is off here: see RecoveryProjectClientTest. */
+    static final String PROJECT = "3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11";
+
     @Autowired
     MockMvc mvc;
 
@@ -167,15 +170,15 @@ class ResourceApiIntegrationTests {
         long equipmentId = createEquipment(createCategory("Pumps"), 10, 2, "GOOD");
 
         mvc.perform(post("/api/resource-allocations").contentType(MediaType.APPLICATION_JSON)
-                        .content(allocationJson(equipmentId, 45, 3)))
+                        .content(allocationJson(equipmentId, PROJECT, 3)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", containsString("/api/resource-allocations/")))
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.recoveryProjectId").value(45))
+                .andExpect(jsonPath("$.recoveryProjectId").value(PROJECT))
                 .andExpect(jsonPath("$.allocatedOn").exists());
 
         mvc.perform(get("/api/equipment/{id}", equipmentId)).andExpect(jsonPath("$.quantity").value(7));
-        mvc.perform(get("/api/resource-allocations").param("recoveryProjectId", "45").param("status", "ACTIVE"))
+        mvc.perform(get("/api/resource-allocations").param("recoveryProjectId", PROJECT).param("status", "ACTIVE"))
                 .andExpect(jsonPath("$.content[*].equipmentId", hasItem((int) equipmentId)));
     }
 
@@ -184,7 +187,7 @@ class ResourceApiIntegrationTests {
         long equipmentId = createEquipment(createCategory("Tanks"), 2, 0, "GOOD");
 
         mvc.perform(post("/api/resource-allocations").contentType(MediaType.APPLICATION_JSON)
-                        .content(allocationJson(equipmentId, 45, 3)))
+                        .content(allocationJson(equipmentId, PROJECT, 3)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.title").value("Insufficient stock"))
                 .andExpect(jsonPath("$.available").value(2))
@@ -195,14 +198,14 @@ class ResourceApiIntegrationTests {
     void rejectsAllocationOfUnusableEquipment() throws Exception {
         long equipmentId = createEquipment(createCategory("Broken"), 5, 0, "OUT_OF_SERVICE");
         mvc.perform(post("/api/resource-allocations").contentType(MediaType.APPLICATION_JSON)
-                        .content(allocationJson(equipmentId, 45, 1)))
+                        .content(allocationJson(equipmentId, PROJECT, 1)))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void rejectsAllocationOfUnknownEquipment() throws Exception {
         mvc.perform(post("/api/resource-allocations").contentType(MediaType.APPLICATION_JSON)
-                        .content(allocationJson(999_999, 45, 1)))
+                        .content(allocationJson(999_999, PROJECT, 1)))
                 .andExpect(status().isNotFound());
     }
 
@@ -213,7 +216,7 @@ class ResourceApiIntegrationTests {
 
         // update: 4 -> 6 units reserves 2 more
         mvc.perform(put("/api/resource-allocations/{id}", allocationId).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"recoveryProjectId\":45,\"quantity\":6,\"allocatedOn\":\"2026-12-01\"}"))
+                        .content("{\"recoveryProjectId\":\"" + PROJECT + "\",\"quantity\":6,\"allocatedOn\":\"2026-12-01\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quantity").value(6));
         mvc.perform(get("/api/equipment/{id}", equipmentId)).andExpect(jsonPath("$.quantity").value(4));
@@ -269,7 +272,7 @@ class ResourceApiIntegrationTests {
 
     private long allocate(long equipmentId, int quantity) throws Exception {
         String response = mvc.perform(post("/api/resource-allocations").contentType(MediaType.APPLICATION_JSON)
-                        .content(allocationJson(equipmentId, 45, quantity)))
+                        .content(allocationJson(equipmentId, PROJECT, quantity)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return id(response);
@@ -281,9 +284,9 @@ class ResourceApiIntegrationTests {
                 """.formatted(categoryId, name, quantity, minimum, condition);
     }
 
-    private static String allocationJson(long equipmentId, long projectId, int quantity) {
+    private static String allocationJson(long equipmentId, String projectId, int quantity) {
         return """
-                {"equipmentId":%d,"recoveryProjectId":%d,"quantity":%d,"notes":"test"}
+                {"equipmentId":%d,"recoveryProjectId":"%s","quantity":%d,"notes":"test"}
                 """.formatted(equipmentId, projectId, quantity);
     }
 
