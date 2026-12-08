@@ -14,6 +14,12 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s
 eureka:
   client:
     service-url:
@@ -34,6 +40,9 @@ management:
   info:
     env:
       enabled: true
+  health:
+    rabbit:
+      enabled: false
 info:
   app:
     name: recovery-service
@@ -41,3 +50,11 @@ info:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+reverde:
+  incident:
+    # Eureka resolves this logical service name to the current Incident instance.
+    base-url: ${INCIDENT_BASE_URL:http://incident-service}
+  events:
+    enabled: ${RECOVERY_EVENTS_ENABLED:true}
+    exchange: reverde.events
+    project-created-routing-key: recovery.project.created
