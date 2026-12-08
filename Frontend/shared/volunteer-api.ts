@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
-import { Activity, ActivityRequest, Registration, Volunteer, VolunteerRequest } from './volunteer-model';
+import { Activity, ActivityRequest, RecoveryProjectOption, Registration, Volunteer, VolunteerRequest } from './volunteer-model';
 import { apiMessage } from './forest-api';
 
 @Injectable({ providedIn: 'root' })
@@ -23,6 +23,8 @@ export class VolunteerApi {
   register(volunteerId: number, activityId: number) { return this.post<Registration>('/api/registrations', { volunteerId, activityId }); }
   attendance(id: number, attended: boolean) { return firstValueFrom(this.http.put<Registration>(this.url(`/api/registrations/${id}`), { attended })); }
   cancelRegistration(id: number) { return firstValueFrom(this.http.delete<void>(this.url(`/api/registrations/${id}`))); }
+  /** Projects come from recovery-service itself (GET /projects through the gateway), the same API volunteer-service checks against. */
+  recoveryProjects() { return firstValueFrom(this.http.get<RecoveryProjectOption[]>(gatewayUrl(this.gateway.base(), 'recovery', '/projects'))); }
   private get<T>(path: string) { return firstValueFrom(this.http.get<T>(this.url(path))); }
   private post<T>(path: string, body: unknown) { return firstValueFrom(this.http.post<T>(this.url(path), body)); }
 }

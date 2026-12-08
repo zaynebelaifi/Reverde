@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { VolunteerApi, apiMessage } from '../../../shared/volunteer-api';
-import { Activity, Availability, Registration, Volunteer } from '../../../shared/volunteer-model';
+import { Activity, Availability, RecoveryProjectOption, Registration, Volunteer, projectName } from '../../../shared/volunteer-model';
 
 type VolunteerTab = 'volunteers' | 'activities' | 'registrations';
 
@@ -18,9 +18,10 @@ export class VolunteerWorkspace implements OnInit {
   readonly volunteers = signal<Volunteer[]>([]);
   readonly activities = signal<Activity[]>([]);
   readonly registrations = signal<Registration[]>([]);
+  readonly projects = signal<RecoveryProjectOption[]>([]);
   readonly availabilityOptions: Availability[] = ['AVAILABLE', 'LIMITED', 'UNAVAILABLE'];
   readonly volunteerForm = { name: '', email: '', availability: 'AVAILABLE' as Availability };
-  readonly activityForm = { recoveryProjectId: null as number | null, name: '', date: '' };
+  readonly activityForm = { recoveryProjectId: null as string | null, name: '', date: '' };
   registrationForm = { volunteerId: null as number | null, activityId: null as number | null };
 
   async ngOnInit() { await this.refresh(); }
@@ -33,7 +34,10 @@ export class VolunteerWorkspace implements OnInit {
       if (!this.registrationForm.activityId) this.registrationForm.activityId = activities[0]?.id ?? null;
     } catch (error) { this.error.set(apiMessage(error)); }
     finally { this.loading.set(false); }
+    // Optional: without recovery-service the page still works, activities just show short project ids.
+    try { this.projects.set(await this.api.recoveryProjects()); } catch { this.projects.set([]); }
   }
+  projectName(id: string | null) { return projectName(id, this.projects()); }
   async createVolunteer(form: NgForm) {
     await this.save(async () => {
       const item = await this.api.createVolunteer({ ...this.volunteerForm });

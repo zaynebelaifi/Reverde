@@ -2,6 +2,7 @@ package com.reverde.volunteer.controller;
 
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,16 +28,18 @@ public class ActivityController {
     private final VolunteerDomainService service;
     public ActivityController(VolunteerDomainService service) { this.service = service; }
     @GetMapping @Operation(summary = "List activities, optionally filtered by recovery project")
-    public List<ActivityResponse> list(@RequestParam(required = false) Long recoveryProjectId) { return service.activities(recoveryProjectId); }
+    public List<ActivityResponse> list(@RequestParam(required = false) UUID recoveryProjectId) { return service.activities(recoveryProjectId); }
     @GetMapping("/{id}") @Operation(summary = "Get an activity")
     public ActivityResponse get(@PathVariable Long id) { return service.activity(id); }
-    @PostMapping @Operation(summary = "Create an activity")
+    @PostMapping @Operation(summary = "Create an activity",
+        description = "When recoveryProjectId is given, the project is checked synchronously with recovery-service (GET /projects/{projectId} through Eureka): unknown project 404, recovery-service unavailable 503.")
     public ResponseEntity<ActivityResponse> create(@Valid @RequestBody ActivityRequest request) {
         ActivityResponse saved = service.createActivity(request);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").buildAndExpand(saved.id()).toUri();
         return ResponseEntity.created(location).body(saved);
     }
-    @PutMapping("/{id}") @Operation(summary = "Update an activity")
+    @PutMapping("/{id}") @Operation(summary = "Update an activity",
+        description = "The recovery project, when given, is checked again with recovery-service (404 / 503 as on creation).")
     public ActivityResponse update(@PathVariable Long id, @Valid @RequestBody ActivityRequest request) { return service.updateActivity(id, request); }
     @DeleteMapping("/{id}") @Operation(summary = "Delete an activity without registrations")
     public ResponseEntity<Void> delete(@PathVariable Long id) { service.deleteActivity(id); return ResponseEntity.noContent().build(); }
