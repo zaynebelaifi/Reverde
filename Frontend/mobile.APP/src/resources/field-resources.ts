@@ -4,7 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSearchbar, IonTextarea } from '@ionic/angular';
 import { ResourceApi } from '../../../shared/resource-api';
 import {
-  Allocation, AllocationRequest, Equipment, InventoryStats, conditionLabel, emptyAllocation, isAllocatable, stockLevel, utilisation
+  Allocation, AllocationRequest, Equipment, InventoryStats, RecoveryProjectRef, conditionLabel, emptyAllocation, isAllocatable, projectLabel,
+  stockLevel, utilisation
 } from '../../../shared/resource-model';
 
 type Section = 'stock' | 'allocations';
@@ -34,6 +35,9 @@ export class FieldResources implements OnInit {
   readonly items = signal<Equipment[]>([]);
   readonly active = signal<Allocation[]>([]);
   readonly sheet = signal<Sheet>(null);
+  /** Projects read from recovery-service (GET /recovery/projects). */
+  readonly projects = signal<RecoveryProjectRef[]>([]);
+  readonly projectName = (id: string | null) => projectLabel(id, this.projects());
   readonly utilisation = () => { const s = this.stats(); return s ? utilisation(s) : 0; };
 
   query = '';
@@ -54,6 +58,7 @@ export class FieldResources implements OnInit {
         this.api.allocations({ status: 'ACTIVE', size: 50, sort: 'allocatedOn,desc' })
       ]);
       this.stats.set(stats); this.items.set(items.content); this.active.set(active.content);
+      this.api.recoveryProjects().then(list => this.projects.set(list)).catch(() => this.projects.set([]));
     } catch (error) { this.error.set(error instanceof Error ? error.message : 'Could not load equipment.'); }
     finally { this.loading.set(false); }
   }
@@ -68,7 +73,7 @@ export class FieldResources implements OnInit {
   async allocate() {
     await this.run(async () => {
       const saved = await this.api.allocate(this.allocation);
-      return `${saved.quantity} × ${saved.equipmentName} allocated${saved.recoveryProjectId ? ' to project #' + saved.recoveryProjectId : ''}.`;
+      return `${saved.quantity} × ${saved.equipmentName} allocated${saved.recoveryProjectId ? ' to ' + this.projectName(saved.recoveryProjectId) : ''}.`;
     });
   }
   async restock(item: Equipment) {
