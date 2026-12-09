@@ -4,6 +4,11 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { GatewayApi } from '../../shared/api';
 import { gatewayUrl } from '../../shared/gateway-url';
 
+export interface RecoveryIncidentContext {
+  id: number; status: string; forestZoneId: number; forestZoneName: string;
+  fireDate: string; latitude: number; longitude: number;
+}
+
 export interface RecoveryProject {
   id: string;
   incidentId: string;
@@ -33,6 +38,11 @@ export interface PlantingRecord {
 export class RecoveryApi {
   private readonly http = inject(HttpClient);
   private readonly gateway = inject(GatewayApi);
+
+  incidentContext(projectId: string): Promise<RecoveryIncidentContext> {
+    const url = gatewayUrl(this.gateway.base(), 'recovery', `/projects/${encodeURIComponent(projectId)}/incident-context`);
+    return firstValueFrom(this.http.get<RecoveryIncidentContext>(url).pipe(timeout(15000)));
+  }
 
   listProjects(): Promise<RecoveryProject[]> {
     const url = gatewayUrl(this.gateway.base(), 'recovery', '/projects');

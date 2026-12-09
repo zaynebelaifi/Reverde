@@ -6,6 +6,17 @@ spring:
     import: "optional:file:${user.home}/.reverde/incident-db.properties"
   application:
     name: incident-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
+    loadbalancer:
+      cache:
+        enabled: false
   datasource:
     url: ${INCIDENT_DB_URL:${incident.db.url:jdbc:postgresql://127.0.0.1:5432/incident_db}}
     username: ${INCIDENT_DB_USER:${incident.db.username:incident_app}}

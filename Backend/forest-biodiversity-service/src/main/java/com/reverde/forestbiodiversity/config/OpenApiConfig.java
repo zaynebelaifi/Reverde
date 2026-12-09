@@ -12,6 +12,7 @@ public class OpenApiConfig {
         return new OpenAPI().info(new Info().title("Reverde | Forest & Biodiversity").version("1.0.0")
             .description("Manage forest zones, species, zone-species links, and biodiversity observations. "
                 + "Through the API Gateway, prefix endpoints with `/forests`. Data is persisted in service-owned "
-                + "PostgreSQL `forest_db`. RabbitMQ events and authentication are proposed future integrations and are not enabled."));
+                + "PostgreSQL `forest_db`. Forest-zone incident history calls incident-service via OpenFeign and Eureka; "
+                + "basic zone reads stay local. RabbitMQ events and authentication are proposed future integrations and are not enabled."));
     }
 }

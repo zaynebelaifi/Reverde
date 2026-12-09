@@ -15,6 +15,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    ProblemDetail dependency(org.springframework.web.server.ResponseStatusException ex) {
+        return ProblemDetail.forStatusAndDetail(ex.getStatusCode(), ex.getReason() == null ? "Request failed." : ex.getReason());
+    }
+
     @ExceptionHandler(DomainNotFoundException.class)
     ProblemDetail notFound(DomainNotFoundException ex) { return problem(HttpStatus.NOT_FOUND, "Not found", ex.getMessage()); }
 

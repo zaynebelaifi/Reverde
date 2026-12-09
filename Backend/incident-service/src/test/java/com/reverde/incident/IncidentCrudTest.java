@@ -17,6 +17,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @Transactional
 class IncidentCrudTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.reverde.incident.client.ForestClient forests;
+
+    @org.junit.jupiter.api.BeforeEach
+    void existingZones() {
+        org.mockito.Mockito.when(forests.getZone(org.mockito.ArgumentMatchers.anyLong())).thenAnswer(call ->
+            new com.reverde.incident.client.ForestZoneResponse(call.getArgument(0), "Test forest", "Test", 0.0, 0.0));
+    }
+
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     private final String incident = "{\"forestZoneId\":1,\"fireDate\":\"2026-11-01\",\"latitude\":0,\"longitude\":0}";

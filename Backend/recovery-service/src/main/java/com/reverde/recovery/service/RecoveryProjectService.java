@@ -26,13 +26,16 @@ public class RecoveryProjectService {
     private final RecoveryProjectRepository projects;
     private final PlantingRecordRepository plantings;
     private final IncidentServiceClient incidents;
+    private final IncidentLookup incidentLookup;
     private final RecoveryProjectWriter projectWriter;
 
     public RecoveryProjectService(RecoveryProjectRepository projects, PlantingRecordRepository plantings,
-                                  IncidentServiceClient incidents, RecoveryProjectWriter projectWriter) {
+                                  IncidentServiceClient incidents, IncidentLookup incidentLookup,
+                                  RecoveryProjectWriter projectWriter) {
         this.projects = projects;
         this.plantings = plantings;
         this.incidents = incidents;
+        this.incidentLookup = incidentLookup;
         this.projectWriter = projectWriter;
     }
 
@@ -47,16 +50,12 @@ public class RecoveryProjectService {
             throw badRequest("targetCompletionDate must be on or after plannedStartDate.");
         }
 
-        long incidentId = parseIncidentId(request.incidentId());
-        var incident = incidents.getIncident(incidentId);
-        if (incident.id() == null || incident.id() != incidentId) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                "incident-service returned a mismatched incident id.");
-        }
-
+        Long incidentId = positiveId(request.incidentId(), "incidentId");
+        Long zoneId = positiveId(request.forestZoneId(), "forestZoneId");
+        incidentLookup.requireVerified(incidentId, zoneId);
         Instant now = Instant.now();
         RecoveryProject project = new RecoveryProject(
-            Long.toString(incidentId), request.forestZoneId().trim(), request.name().trim(),
+            incidentId.toString(), zoneId.toString(), request.name().trim(),
             cleanOptional(request.description()), ProjectStatus.PLANNED,
             request.plannedStartDate(), request.targetCompletionDate(), now, now
         );
@@ -65,6 +64,40 @@ public class RecoveryProjectService {
 
     public List<RecoveryProject> findAllProjects() {
         return projects.findAllByOrderByCreatedAtAsc();
+    }
+
+    public List<com.reverde.recovery.client.DamageAssessmentResponse> findDamageAssessments(UUID projectId) {
+        RecoveryProject project = findProject(projectId);
+        Long incidentId;
+        try {
+            incidentId = positiveId(project.getIncidentId(), "incidentId");
+        } catch (ResponseStatusException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This existing project has an invalid incident reference.");
+        }
+        return incidentLookup.damageAssessments(incidentId);
+    }
+
+    private static Long positiveId(String value, String field) {
+        try {
+            long id = Long.parseLong(value.trim());
+            if (id > 0) return id;
+        } catch (NumberFormatException | NullPointerException ignored) {
+            // Reject invalid references before calling another service or saving.
+        }
+        throw badRequest(field + " must be a positive numeric ID.");
+    }
+
+    public com.reverde.recovery.client.IncidentContext findIncidentContext(UUID projectId) {
+        RecoveryProject project = findProject(projectId);
+        Long incidentId;
+        Long zoneId;
+        try {
+            incidentId = positiveId(project.getIncidentId(), "incidentId");
+            zoneId = positiveId(project.getForestZoneId(), "forestZoneId");
+        } catch (ResponseStatusException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This existing project has invalid incident or forest-zone references.");
+        }
+        return incidentLookup.context(incidentId, zoneId);
     }
 
     public RecoveryProject findProject(UUID projectId) {

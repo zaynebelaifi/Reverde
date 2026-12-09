@@ -23,6 +23,14 @@ Forest, Volunteers, Resources, and Incidents have web and mobile workspaces.
 Fire Risk and Recovery have web workspaces. All use typed gateway API clients;
 incident UI files live in each application's `incidents` folder.
 
+Incident reporting on web and mobile uses a named forest-zone dropdown. Its API call goes through
+the Gateway to Incident (`/incidents/api/forest-zones`), then through OpenFeign/Eureka to Biodiversity.
+The selected numeric zone ID is validated again when the incident is saved. Loading, empty-list,
+unavailable-service and retry states are shown without blocking existing incident reads.
+Recovery's web detail view fetches `/recovery/projects/{id}/incident-context`; Recovery calls Incident,
+which combines Biodiversity's current forest name with the incident's fire date and coordinates.
+The forest name is not duplicated in the database. See the [communication contract](../documentation/contracts/incident-forest-recovery-contract.md).
+
 | Client | Where | Features |
 |---|---|---|
 | Web | Sidebar **Forest & biodiversity** or `http://localhost:4200/#/forests` | Forest zones, species catalog, zone-species links, biodiversity observation entry and history |

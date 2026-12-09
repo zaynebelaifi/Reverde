@@ -1,5 +1,14 @@
 # Forest Biodiversity Service
 
+## Synchronous incident lookups
+
+`GET /api/forest-zones/{zoneId}/incidents?status=VERIFIED` lists live incident summaries;
+the status filter is optional. `GET /api/forest-zones/{zoneId}/incidents/{incidentId}` reads
+one incident and checks it belongs to the zone. Both use OpenFeign, Eureka and LoadBalancer
+to call `incident-service`. Basic zone reads stay local, so Incident's zone validation does
+not create a circular call. See the [communication contract](../../documentation/contracts/incident-forest-recovery-contract.md)
+and the dedicated Postman collection for a complete demonstration.
+
 Purpose: manage forest zones, the species catalog, zone-species links, and biodiversity observations.
 
 - Owner: Omar

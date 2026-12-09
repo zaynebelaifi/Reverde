@@ -4,6 +4,17 @@ server:
 spring:
   application:
     name: recovery-service
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
+    loadbalancer:
+      cache:
+        enabled: false
   datasource:
     url: ${RECOVERY_DB_URL:jdbc:postgresql://localhost:5432/recovery_db}
     username: ${RECOVERY_DB_USERNAME:recovery_app}
