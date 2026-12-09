@@ -21,10 +21,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class RecoveryProjectService {
     private final RecoveryProjectRepository projects;
     private final PlantingRecordRepository plantings;
+    private final IncidentLookup incidents;
 
-    public RecoveryProjectService(RecoveryProjectRepository projects, PlantingRecordRepository plantings) {
+    public RecoveryProjectService(RecoveryProjectRepository projects, PlantingRecordRepository plantings, IncidentLookup incidents) {
         this.projects = projects;
         this.plantings = plantings;
+        this.incidents = incidents;
     }
 
     @Transactional
@@ -38,9 +40,12 @@ public class RecoveryProjectService {
             throw badRequest("targetCompletionDate must be on or after plannedStartDate.");
         }
 
+        Long incidentId = positiveId(request.incidentId(), "incidentId");
+        Long zoneId = positiveId(request.forestZoneId(), "forestZoneId");
+        incidents.requireVerified(incidentId, zoneId);
         Instant now = Instant.now();
         RecoveryProject project = new RecoveryProject(
-            request.incidentId().trim(), request.forestZoneId().trim(), request.name().trim(),
+            incidentId.toString(), zoneId.toString(), request.name().trim(),
             cleanOptional(request.description()), ProjectStatus.PLANNED,
             request.plannedStartDate(), request.targetCompletionDate(), now, now
         );
@@ -49,6 +54,40 @@ public class RecoveryProjectService {
 
     public List<RecoveryProject> findAllProjects() {
         return projects.findAllByOrderByCreatedAtAsc();
+    }
+
+    public List<com.reverde.recovery.client.DamageAssessmentResponse> findDamageAssessments(UUID projectId) {
+        RecoveryProject project = findProject(projectId);
+        Long incidentId;
+        try {
+            incidentId = positiveId(project.getIncidentId(), "incidentId");
+        } catch (ResponseStatusException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This existing project has an invalid incident reference.");
+        }
+        return incidents.damageAssessments(incidentId);
+    }
+
+    private static Long positiveId(String value, String field) {
+        try {
+            long id = Long.parseLong(value.trim());
+            if (id > 0) return id;
+        } catch (NumberFormatException | NullPointerException ignored) {
+            // Reject invalid references before calling another service or saving.
+        }
+        throw badRequest(field + " must be a positive numeric ID.");
+    }
+
+    public com.reverde.recovery.client.IncidentContext findIncidentContext(UUID projectId) {
+        RecoveryProject project = findProject(projectId);
+        Long incidentId;
+        Long zoneId;
+        try {
+            incidentId = positiveId(project.getIncidentId(), "incidentId");
+            zoneId = positiveId(project.getForestZoneId(), "forestZoneId");
+        } catch (ResponseStatusException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This existing project has invalid incident or forest-zone references.");
+        }
+        return incidents.context(incidentId, zoneId);
     }
 
     public RecoveryProject findProject(UUID projectId) {

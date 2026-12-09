@@ -1,5 +1,16 @@
 # Recovery Service
 
+## Incident validation through OpenFeign
+
+Project creation now calls `incident-service` through Eureka and Spring Cloud LoadBalancer.
+The incident must exist, be **VERIFIED**, and belong to the submitted forestZoneId. The existing
+request fields remain strings containing positive numeric IDs. REPORTED/CLOSED or a mismatched
+zone returns 409; an unknown incident returns 404; an unavailable provider returns 503. Nothing
+is saved when validation fails. `GET /projects/{projectId}/damage-assessments` reads the linked
+incident's field assessments through Feign. Other project reads remain local.
+See the [communication contract](../../documentation/contracts/incident-forest-recovery-contract.md)
+for payloads, implementation files, tests and Postman steps.
+
 Purpose: coordinate reforestation and post-fire recovery projects.
 
 - Owner: Zayneb
@@ -20,6 +31,8 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 | PATCH | /projects/{projectId}/status | Change its status |
 | POST | /projects/{projectId}/plantings | Add a planting record |
 | GET | /projects/{projectId}/plantings | List its planting records |
+| GET | /projects/{projectId}/damage-assessments | Read assessments from Incident through OpenFeign |
+| GET | /projects/{projectId}/incident-context | Read forest name and fire location through Incident; Incident calls Biodiversity |
 | GET | /hello | Check service connectivity and instance identity |
 
 Public Gateway paths add the /recovery prefix, for example

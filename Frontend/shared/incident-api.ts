@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, firstValueFrom, timeout } from 'rxjs';
 import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
-import { AssessmentDraft, DamageAssessment, FireIncident, IncidentDraft, IncidentStatus, incidentProblem } from './incident-model';
+import { AssessmentDraft, DamageAssessment, FireIncident, IncidentDraft, IncidentForestZone, IncidentStatus, incidentProblem } from './incident-model';
 
 @Injectable({ providedIn: 'root' })
 export class IncidentApi {
@@ -15,6 +15,7 @@ export class IncidentApi {
     catch (error) { throw new Error(error instanceof HttpErrorResponse ? incidentProblem(error.status, error.error) : 'The request timed out. Please try again.'); }
   }
   incidents() { return this.call(this.http.get<FireIncident[]>(this.url('/fire-incidents'))); }
+  forestZones() { return this.call(this.http.get<IncidentForestZone[]>(this.url('/api/forest-zones'))); }
   incident(id: number) { return this.call(this.http.get<FireIncident>(this.url(`/fire-incidents/${id}`))); }
   createIncident(body: IncidentDraft) { return this.call(this.http.post<FireIncident>(this.url('/fire-incidents'), body)); }
   updateIncident(id: number, body: IncidentDraft) { return this.call(this.http.put<FireIncident>(this.url(`/fire-incidents/${id}`), body)); }

@@ -1,4 +1,7 @@
 export type IncidentStatus = 'REPORTED' | 'VERIFIED' | 'CLOSED';
+export interface IncidentForestZone {
+  id: number; name: string; governorate: string; latitude: number | null; longitude: number | null;
+}
 export interface FireIncident {
   id: number; forestZoneId: number; fireDate: string; latitude: number; longitude: number; status: IncidentStatus;
 }
@@ -25,7 +28,7 @@ export function filterIncidents(items: FireIncident[], filter: IncidentFilter): 
     .sort((a, b) => (filter.sort === 'newest' ? -1 : 1) * (a.fireDate.localeCompare(b.fireDate) || a.id - b.id));
 }
 export function incidentValidation(value: IncidentDraft, today = localToday()): string {
-  if (!Number.isSafeInteger(value.forestZoneId) || (value.forestZoneId ?? 0) <= 0) return 'Enter a positive whole-number forest zone ID.';
+  if (!Number.isSafeInteger(value.forestZoneId) || (value.forestZoneId ?? 0) <= 0) return 'Choose a forest zone.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value.fireDate) || !Number.isFinite(Date.parse(value.fireDate)) ||
     new Date(value.fireDate).toISOString().slice(0, 10) !== value.fireDate || value.fireDate > today) return 'Choose a valid fire date, today or earlier.';
   if (value.latitude === null || !Number.isFinite(value.latitude) || value.latitude < -90 || value.latitude > 90) return 'Latitude must be between −90 and 90.';

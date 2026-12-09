@@ -13,8 +13,10 @@ public class OpenApiConfig {
             .title("Reverde | Recovery & Reforestation")
             .version("1.0.0")
             .description("Manage post-fire recovery projects and their planting records. "
-                + "This first implementation stores data in memory for local development; "
-                + "records are cleared when the service restarts. Persistent database storage "
-                + "and authentication are not configured yet. Use the centralized Gateway Swagger UI."));
+                + "Projects and planting records are persisted in service-owned PostgreSQL recovery_db. "
+                + "Before project creation, OpenFeign resolves incident-service through Eureka and requires "
+                + "a VERIFIED incident with a matching forestZoneId. Incident damage assessments are available "
+                + "through a read-only project endpoint. Authentication is not configured yet. "
+                + "Use the centralized Gateway Swagger UI with the /recovery prefix."));
     }
 }

@@ -1,5 +1,20 @@
 # Incident service: PostgreSQL and Docker
 
+## Synchronous service communication
+
+The web and mobile report forms load named forest-zone choices from `GET /api/forest-zones`
+on Incident, which calls Biodiversity through OpenFeign. `GET /api/incidents/{id}/context`
+returns the live zone name alongside the fire date/location for Recovery. The compact summary
+remains local; zone names are not copied into the incident database.
+
+Incident now validates forest-zone IDs with `forest-biodiversity-service` using OpenFeign,
+Eureka and Spring Cloud LoadBalancer before creating an incident or changing its zone.
+Forest must be reachable for those writes. Local reads and status changes do not call Forest.
+Read-only `GET /api/incidents/{id}`, `GET /api/incidents?forestZoneId={id}&status=VERIFIED`,
+and `GET /api/incidents/{id}/damage-assessments` serve Biodiversity and Recovery.
+Existing CRUD paths remain available. See the [communication contract](../../documentation/contracts/incident-forest-recovery-contract.md)
+for payloads, failure handling and the Postman demonstration. Analytics is deferred.
+
 Owner: Ela. Database: PostgreSQL 16, incident_db. Only the two entity tables are created;
 there is no Flyway/history table.
 

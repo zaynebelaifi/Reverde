@@ -20,6 +20,8 @@ public class OpenApiConfig {
                                 "Manage forest fire incidents, "
                                         + "incident status transitions, "
                                         + "and associated damage assessments. "
+                                        + "Creation and forest-zone changes validate the zone via OpenFeign and Eureka. "
+                                        + "Read-only /api/incidents contracts provide id, status and forestZoneId to Biodiversity and Recovery. "
                                         + "Authentication is not implemented yet."
                         ));
     }

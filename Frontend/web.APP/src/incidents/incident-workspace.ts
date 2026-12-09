@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { GatewayApi } from '../../../shared/api';
 import { IncidentApi } from '../../../shared/incident-api';
 import {
-  AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentStatus,
+  AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentForestZone, IncidentStatus,
   assessmentValidation, filterIncidents, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
 } from '../../../shared/incident-model';
 
@@ -33,6 +33,9 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   readonly dialog = signal<Dialog | null>(null);
   readonly incidents = signal<FireIncident[]>([]);
   readonly assessments = signal<DamageAssessment[]>([]);
+  readonly forestZones = signal<IncidentForestZone[]>([]);
+  readonly zonesLoading = signal(false);
+  readonly zonesError = signal('');
   readonly notice = signal<{ tone: 'success' | 'error'; text: string } | null>(null);
   readonly filters = signal<IncidentFilter>({ query: '', status: '', from: '', to: '', sort: 'newest' });
   readonly assessmentFilter = signal({ query: '', incidentId: '', severity: '' });
@@ -60,6 +63,7 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   assessmentForm: AssessmentDraft = newAssessment();
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private version = 0;
+  private zonesVersion = 0;
   private destroyed = false;
   private lastBase = this.gateway.base();
 
@@ -75,13 +79,14 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       const base = this.gateway.base();
       if (base !== this.lastBase) {
         this.lastBase = base;
-        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.loaded.set(false); this.dialog.set(null); this.refresh(); });
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.forestZones.set([]); this.loaded.set(false); this.dialog.set(null); this.refresh(); });
       }
     });
   }
   ngOnInit() { this.refresh(); }
-  ngOnDestroy() { this.destroyed = true; ++this.version; clearTimeout(this.noticeTimer); this.modal()?.nativeElement.close(); }
+  ngOnDestroy() { this.destroyed = true; ++this.version; ++this.zonesVersion; clearTimeout(this.noticeTimer); this.modal()?.nativeElement.close(); }
   async refresh() {
+    void this.loadForestZones();
     const version = ++this.version;
     this.loading.set(true); this.loadError.set('');
     try {
@@ -94,20 +99,40 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
     finally { if (version === this.version) this.loading.set(false); }
   }
   open(tab: Tab) { this.tab.set(tab); }
+  async loadForestZones() {
+    const version = ++this.zonesVersion;
+    this.zonesLoading.set(true); this.zonesError.set('');
+    try {
+      const zones = await this.api.forestZones();
+      if (version !== this.zonesVersion || this.destroyed) return;
+      this.forestZones.set(zones);
+    } catch (error) {
+      if (version === this.zonesVersion && !this.destroyed) {
+        this.forestZones.set([]); this.zonesError.set(this.message(error));
+      }
+    } finally {
+      if (version === this.zonesVersion && !this.destroyed) this.zonesLoading.set(false);
+    }
+  }
+  zoneName(id: number) { return this.forestZones().find(zone => zone.id === id)?.name ?? 'Forest zone #' + id; }
   setFilters(patch: Partial<IncidentFilter>) { this.filters.update(f => ({ ...f, ...patch })); this.page.set(0); }
   resetFilters() { this.filters.set({ query: '', status: '', from: '', to: '', sort: 'newest' }); this.page.set(0); }
   setAssessmentFilters(patch: Partial<{ query: string; incidentId: string; severity: string }>) { this.assessmentFilter.update(f => ({ ...f, ...patch })); this.assessmentPage.set(0); }
   showStatus(status: IncidentStatus | '') { this.resetFilters(); this.setFilters({ status }); this.tab.set('incidents'); }
   countAssessments(id: number) { return this.assessments().filter(item => item.incidentId === id).length; }
   showDetails(id: number) { this.formError.set(''); this.dialog.set({ kind: 'details', id }); }
-  createIncident() { this.incidentForm = newIncident(); this.openDialog({ kind: 'incident', id: null }); }
-  editIncident(item: FireIncident) { this.incidentForm = { forestZoneId: item.forestZoneId, fireDate: item.fireDate, latitude: item.latitude, longitude: item.longitude }; this.openDialog({ kind: 'incident', id: item.id }); }
+  createIncident() { this.incidentForm = newIncident(); this.openDialog({ kind: 'incident', id: null }); void this.loadForestZones(); }
+  editIncident(item: FireIncident) { this.incidentForm = { forestZoneId: item.forestZoneId, fireDate: item.fireDate, latitude: item.latitude, longitude: item.longitude }; this.openDialog({ kind: 'incident', id: item.id }); void this.loadForestZones(); }
   createAssessment(id: number | null = null) { this.assessmentForm = newAssessment(id); this.openDialog({ kind: 'assessment', id: null }); }
   editAssessment(item: DamageAssessment) { this.assessmentForm = { incidentId: item.incidentId, burnedAreaHa: item.burnedAreaHa, severity: item.severity, notes: item.notes ?? '' }; this.openDialog({ kind: 'assessment', id: item.id }); }
   private openDialog(dialog: Dialog) { this.formError.set(''); this.dialog.set(dialog); }
   close(event?: Event) { event?.preventDefault(); if (!this.saving()) { this.dialog.set(null); this.formError.set(''); } }
   backdrop(event: MouseEvent) { if (event.target === this.modal()?.nativeElement) this.close(); }
   saveIncident(id: number | null) {
+    if (this.saving()) return;
+    if (this.zonesLoading() || this.zonesError() || !this.forestZones().some(zone => zone.id === this.incidentForm.forestZoneId)) {
+      this.formError.set('Choose an available forest zone. Reload the list if needed.'); return;
+    }
     const problem = incidentValidation(this.incidentForm);
     if (problem) { this.formError.set(problem); return; }
     return this.mutate(() => id === null ? this.api.createIncident(this.incidentForm) : this.api.updateIncident(id, this.incidentForm), id === null ? 'Fire incident reported.' : `Incident #${id} updated.`);

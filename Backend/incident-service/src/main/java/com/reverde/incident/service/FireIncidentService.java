@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
 
@@ -20,17 +22,22 @@ public class FireIncidentService {
 
     private final FireIncidentRepository fireIncidentRepository;
     private final DamageAssessmentRepository damageAssessmentRepository;
+    private final ForestZoneLookup forestZones;
 
     public FireIncidentService(
             FireIncidentRepository fireIncidentRepository,
-            DamageAssessmentRepository damageAssessmentRepository) {
+            DamageAssessmentRepository damageAssessmentRepository,
+            ForestZoneLookup forestZones) {
 
         this.fireIncidentRepository = fireIncidentRepository;
         this.damageAssessmentRepository = damageAssessmentRepository;
+        this.forestZones = forestZones;
     }
 
     // CREATE
     public FireIncident createIncident(FireIncidentRequest request) {
+
+        forestZones.requireZone(request.forestZoneId());
 
         FireIncident incident = new FireIncident(
                 request.forestZoneId(),
@@ -51,6 +58,17 @@ public class FireIncidentService {
         return fireIncidentRepository.findAll();
     }
 
+    @Transactional(readOnly = true)
+    public List<FireIncident> getIncidents(Long forestZoneId, IncidentStatus status) {
+        if (forestZoneId != null && forestZoneId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "forestZoneId must be positive.");
+        }
+        Specification<FireIncident> filter = (root, query, cb) -> cb.and(
+            forestZoneId == null ? cb.conjunction() : cb.equal(root.get("forestZoneId"), forestZoneId),
+            status == null ? cb.conjunction() : cb.equal(root.get("status"), status));
+        return fireIncidentRepository.findAll(filter, Sort.by("id"));
+    }
+
     // READ BY ID
     @Transactional(readOnly = true)
     public FireIncident getIncidentById(Long id) {
@@ -68,6 +86,9 @@ public class FireIncidentService {
 
         FireIncident incident = getIncidentById(id);
 
+        if (!request.forestZoneId().equals(incident.getForestZoneId())) {
+            forestZones.requireZone(request.forestZoneId());
+        }
         incident.setForestZoneId(request.forestZoneId());
         incident.setFireDate(request.fireDate());
         incident.setLatitude(request.latitude());

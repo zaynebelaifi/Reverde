@@ -52,7 +52,10 @@
       <section class="plantings-panel" aria-label="Selected project's planting records">
        @if(activeRecoveryProject();as project){
         <div class="panel-heading detail-heading"><div><span class="eyebrow">PROJECT DETAILS</span><h3>{{project.name}}</h3><p class="subtle">{{project.description||'No description provided.'}}</p></div><span class="project-status large-status">{{project.status.replace('_',' ')}}</span></div>
-        <div class="project-facts"><div><span>Incident</span><strong>{{project.incidentId}}</strong></div><div><span>Forest zone</span><strong>{{project.forestZoneId}}</strong></div><div><span>Target completion</span><strong>{{project.targetCompletionDate|date:'mediumDate'}}</strong></div></div>
+        <div class="project-facts"><div><span>Incident</span><strong>{{project.incidentId}}</strong></div><div><span>Forest zone</span><strong>{{recoveryIncidentContext()?.forestZoneName || ('Zone #'+project.forestZoneId)}}</strong></div><div><span>Target completion</span><strong>{{project.targetCompletionDate|date:'mediumDate'}}</strong></div></div>
+        @if(recoveryContextLoading()){<p class="subtle" role="status">Loading forest details from the incident…</p>}
+        @if(recoveryContextError()){<p class="recovery-error" role="alert">{{recoveryContextError()}} <button class="text-button" (click)="loadIncidentContext(project)">Retry forest details</button></p>}
+        @if(recoveryIncidentContext();as context){<div class="project-facts"><div><span>Fire date</span><strong>{{context.fireDate | date:'mediumDate'}}</strong></div><div><span>Fire latitude</span><strong>{{context.latitude}}</strong></div><div><span>Fire longitude</span><strong>{{context.longitude}}</strong></div></div>}
         <div class="panel-heading planting-title"><div><span class="eyebrow">FIELD ACTIVITY</span><h3>Planting records</h3></div><span class="record-count">{{plantingRecords().length}} records</span></div>
         @if(plantingsLoading()){<div class="recovery-empty compact-empty"><span class="loading-mark">↻</span><p>Loading planting records…</p></div>}
         @else if(plantingRecords().length===0&&!recoveryError()){<div class="recovery-empty compact-empty"><span class="empty-mark">✳</span><p>No planting records for this project</p><small>Add a planting record through Recovery Swagger.</small></div>}
