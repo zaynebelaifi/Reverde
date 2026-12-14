@@ -83,7 +83,7 @@
     @for (s of statuses; track s) {<button [class.on]="allocationFilter.status === s" (click)="allocationFilter.status = s; applyAllocationFilter()">{{s | titlecase}}</button>}
    </div>
    <select aria-label="Equipment" [(ngModel)]="allocationFilter.equipmentId" (ngModelChange)="applyAllocationFilter()"><option [ngValue]="null">All equipment</option>@for (e of allocatable(); track e.id) {<option [ngValue]="e.id">{{e.name}}</option>}</select>
-   <input type="number" min="1" placeholder="Recovery project #" aria-label="Recovery project ID" [(ngModel)]="allocationFilter.recoveryProjectId" (change)="applyAllocationFilter()">
+   <select aria-label="Recovery project" [(ngModel)]="allocationFilter.recoveryProjectId" (change)="applyAllocationFilter()"><option [ngValue]="null">All projects</option>@for (p of projects(); track p.id) {<option [ngValue]="p.id">{{p.name}}</option>}</select>
    <button class="link" (click)="resetAllocationFilter()">Reset</button>
    <span class="grow"></span>
    <button class="primary" (click)="newAllocation()">+ Allocate equipment</button>
@@ -94,7 +94,7 @@
      <div class="table-wrap"><table><thead><tr><th>#</th><th>Equipment</th><th>Recovery project</th><th>Quantity</th><th>Allocated</th><th>Returned</th><th>Status</th><th class="right">Actions</th></tr></thead><tbody>
       @for (a of page.content; track a.id) {
        <tr><td class="muted">{{a.id}}</td><td><strong>{{a.equipmentName}}</strong>@if (a.notes) {<small class="desc">{{a.notes}}</small>}</td>
-        <td>{{a.recoveryProjectId ? 'Project #' + a.recoveryProjectId : '—'}}</td><td><span class="qty">{{a.quantity}}</span></td>
+        <td [title]="a.recoveryProjectId ?? ''">{{projectName(a.recoveryProjectId)}}</td><td><span class="qty">{{a.quantity}}</span></td>
         <td>{{a.allocatedOn | date:'mediumDate'}}</td><td>{{a.returnedOn ? (a.returnedOn | date:'mediumDate') : '—'}}</td>
         <td><span class="pill {{a.status}}">{{a.status | titlecase}}</span></td>
         <td class="row-actions">
@@ -162,7 +162,7 @@
     @case ('history') {@if (d.kind === 'history') {
      <h2>Allocation history</h2><p class="subtle">{{d.item.name}} · {{d.item.categoryName}}</p>
      @if (history().length) {<div class="table-wrap"><table><thead><tr><th>#</th><th>Project</th><th>Qty</th><th>Allocated</th><th>Status</th></tr></thead><tbody>
-      @for (a of history(); track a.id) {<tr><td class="muted">{{a.id}}</td><td>{{a.recoveryProjectId ? '#' + a.recoveryProjectId : '—'}}</td><td>{{a.quantity}}</td><td>{{a.allocatedOn | date:'mediumDate'}}</td><td><span class="pill {{a.status}}">{{a.status | titlecase}}</span></td></tr>}
+      @for (a of history(); track a.id) {<tr><td class="muted">{{a.id}}</td><td [title]="a.recoveryProjectId ?? ''">{{projectName(a.recoveryProjectId)}}</td><td>{{a.quantity}}</td><td>{{a.allocatedOn | date:'mediumDate'}}</td><td><span class="pill {{a.status}}">{{a.status | titlecase}}</span></td></tr>}
      </tbody></table></div>} @else if (!formError()) {<p class="empty">This item has never been allocated.</p>}
      @if (formError()) {<p class="form-error" role="alert">{{formError()}}</p>}
      <div class="modal-actions"><button type="button" class="primary" (click)="close()">Close</button></div>
@@ -174,7 +174,7 @@
        <label class="full">Equipment<select name="equipmentId" required [(ngModel)]="allocationForm.equipmentId">@for (e of allocatable(); track e.id) {<option [ngValue]="e.id">{{e.name}} — {{e.quantity}} available · {{e.location || e.categoryName}}</option>}</select>
         @if (!allocatable().length) {<small class="warn-text">No usable equipment is in stock.</small>}</label>
        <label>Quantity<input name="quantity" type="number" min="1" required [(ngModel)]="allocationForm.quantity">@if (selectedForAllocation(); as e) {<small [class.warn-text]="(allocationForm.quantity ?? 0) > e.quantity">{{e.quantity}} available</small>}</label>
-       <label>Recovery project #<input name="recoveryProjectId" type="number" min="1" [(ngModel)]="allocationForm.recoveryProjectId" placeholder="45"><small>ID from recovery-service</small></label>
+       <label>Recovery project<input name="recoveryProjectId" list="recovery-projects" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" [(ngModel)]="allocationForm.recoveryProjectId" placeholder="Choose a project or paste its ID"><datalist id="recovery-projects">@for (p of projects(); track p.id) {<option [value]="p.id">{{p.name}} · {{p.status | titlecase}}{{p.incidentId ? ' · incident ' + p.incidentId : ''}}</option>}</datalist><small>Checked live with recovery-service · {{projects().length}} project(s) available</small></label>
        <label>Allocation date<input name="allocatedOn" type="date" [(ngModel)]="allocationForm.allocatedOn"></label>
        <label class="full">Notes<textarea name="notes" rows="2" maxlength="500" [(ngModel)]="allocationForm.notes" placeholder="Pumps for replanting site irrigation"></textarea></label>
       </div>
@@ -185,7 +185,7 @@
       <h2>Edit allocation #{{d.allocation.id}}</h2><p class="subtle">{{d.allocation.equipmentName}} · the quantity difference is reserved or released.</p>
       <div class="fields">
        <label>Quantity<input name="quantity" type="number" min="1" required [(ngModel)]="allocationEdit.quantity"></label>
-       <label>Recovery project #<input name="recoveryProjectId" type="number" min="1" [(ngModel)]="allocationEdit.recoveryProjectId"></label>
+       <label>Recovery project<input name="recoveryProjectId" list="recovery-projects" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" [(ngModel)]="allocationEdit.recoveryProjectId" placeholder="Choose a project or paste its ID"><datalist id="recovery-projects">@for (p of projects(); track p.id) {<option [value]="p.id">{{p.name}} · {{p.status | titlecase}}{{p.incidentId ? ' · incident ' + p.incidentId : ''}}</option>}</datalist></label>
        <label>Allocation date<input name="allocatedOn" type="date" required [(ngModel)]="allocationEdit.allocatedOn"></label>
        <label class="full">Notes<textarea name="notes" rows="2" maxlength="500" [(ngModel)]="allocationEdit.notes"></textarea></label>
       </div>

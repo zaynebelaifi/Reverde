@@ -3,8 +3,12 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GatewayApi } from '../../../shared/api';
 import { IncidentApi } from '../../../shared/incident-api';
+import { IncidentPhotos } from '../../../shared/incident-photos';
+import { IncidentHistory } from '../../../shared/incident-history';
+import { AuthSession, ROLE_LABELS } from '../../../shared/auth-session';
+import { LoginPanel } from '../../../shared/login-panel';
 import {
-  AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentStatus,
+  AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentForestZone, IncidentStatus,
   assessmentValidation, filterIncidents, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
 } from '../../../shared/incident-model';
 
@@ -13,13 +17,15 @@ type Dialog = { kind: 'incident'; id: number | null } | { kind: 'assessment'; id
   { kind: 'details'; id: number } | { kind: 'confirm'; title: string; message: string; action: string; danger: boolean; run: () => Promise<unknown>; success: string };
 
 @Component({
-  selector: 'app-field-incidents', standalone: true, imports: [CommonModule, FormsModule],
+  selector: 'app-field-incidents', standalone: true, imports: [CommonModule, FormsModule, IncidentPhotos, IncidentHistory, LoginPanel],
   templateUrl: './field-incidents.html', styleUrl: './field-incidents.css'
 })
 export class FieldIncidents implements OnInit, OnDestroy {
   private readonly api = inject(IncidentApi);
   private readonly gateway = inject(GatewayApi);
   readonly modal = viewChild<ElementRef<HTMLDialogElement>>('modal');
+  /** The photo list inside the "report an incident" form. */
+  readonly reportPhotos = viewChild(IncidentPhotos);
   readonly statuses = INCIDENT_STATUSES;
   readonly label = statusLabel;
   readonly nextStatus = nextStatus;
@@ -33,6 +39,9 @@ export class FieldIncidents implements OnInit, OnDestroy {
   readonly dialog = signal<Dialog | null>(null);
   readonly incidents = signal<FireIncident[]>([]);
   readonly assessments = signal<DamageAssessment[]>([]);
+  readonly forestZones = signal<IncidentForestZone[]>([]);
+  readonly zonesLoading = signal(false);
+  readonly zonesError = signal('');
   readonly notice = signal<{ tone: 'success' | 'error'; text: string } | null>(null);
   readonly filters = signal<IncidentFilter>({ query: '', status: '', from: '', to: '', sort: 'newest' });
   readonly assessmentFilter = signal({ query: '', incidentId: '', severity: '' });
@@ -57,9 +66,14 @@ export class FieldIncidents implements OnInit, OnDestroy {
   readonly detail = computed(() => { const d = this.dialog(); return d?.kind === 'details' ? this.incidents().find(item => item.id === d.id) : undefined; });
   readonly detailAssessments = computed(() => this.assessments().filter(item => item.incidentId === this.detail()?.id));
   incidentForm: IncidentDraft = newIncident();
+  readonly auth = inject(AuthSession);
+  readonly roleLabels = ROLE_LABELS;
+  readonly accountsOpen = signal(false);
+  private lastUser: number | null | undefined = undefined;
   assessmentForm: AssessmentDraft = newAssessment();
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private version = 0;
+  private zonesVersion = 0;
   private destroyed = false;
   private lastBase = this.gateway.base();
 
@@ -70,18 +84,30 @@ export class FieldIncidents implements OnInit, OnDestroy {
       if (this.dialog() && !element.open) element.showModal();
       else if (!this.dialog() && element.open) element.close();
     });
+    // Signing in or out must not leave another user's records on screen.
+    effect(() => {
+      const user = this.auth.user()?.id ?? null;
+      if (this.lastUser !== undefined && user !== this.lastUser) {
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.loaded.set(false); this.dialog.set(null); this.accountsOpen.set(false); if (user !== null) this.refresh(); });
+      }
+      this.lastUser = user;
+    });
     // Changing the gateway must not leave records from the previous environment on screen.
     effect(() => {
       const base = this.gateway.base();
       if (base !== this.lastBase) {
         this.lastBase = base;
-        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.loaded.set(false); this.dialog.set(null); this.refresh(); });
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.forestZones.set([]); this.loaded.set(false); this.dialog.set(null); this.refresh(); });
       }
     });
   }
+  /** Officers edit any incident; a reporter only their own, until an officer has verified it. */
+  canEdit(item: FireIncident) { return this.auth.canReview() || (item.reportedBy === this.auth.user()?.id && item.status === 'REPORTED'); }
   ngOnInit() { this.refresh(); }
-  ngOnDestroy() { this.destroyed = true; ++this.version; clearTimeout(this.noticeTimer); this.modal()?.nativeElement.close(); }
+  ngOnDestroy() { this.destroyed = true; ++this.version; ++this.zonesVersion; clearTimeout(this.noticeTimer); this.modal()?.nativeElement.close(); }
   async refresh() {
+    if (!this.auth.user()) return;
+    void this.loadForestZones();
     const version = ++this.version;
     this.loading.set(true); this.loadError.set('');
     try {
@@ -94,23 +120,63 @@ export class FieldIncidents implements OnInit, OnDestroy {
     finally { if (version === this.version) this.loading.set(false); }
   }
   open(tab: Tab) { this.tab.set(tab); }
+  async loadForestZones() {
+    if (!this.auth.user()) return;
+    const version = ++this.zonesVersion;
+    this.zonesLoading.set(true); this.zonesError.set('');
+    try {
+      const zones = await this.api.forestZones();
+      if (version !== this.zonesVersion || this.destroyed) return;
+      this.forestZones.set(zones);
+    } catch (error) {
+      if (version === this.zonesVersion && !this.destroyed) {
+        this.forestZones.set([]); this.zonesError.set(this.message(error));
+      }
+    } finally {
+      if (version === this.zonesVersion && !this.destroyed) this.zonesLoading.set(false);
+    }
+  }
+  zoneName(id: number) { return this.forestZones().find(zone => zone.id === id)?.name ?? 'Forest zone #' + id; }
   setFilters(patch: Partial<IncidentFilter>) { this.filters.update(f => ({ ...f, ...patch })); this.page.set(0); }
   resetFilters() { this.filters.set({ query: '', status: '', from: '', to: '', sort: 'newest' }); this.page.set(0); }
   setAssessmentFilters(patch: Partial<{ query: string; incidentId: string; severity: string }>) { this.assessmentFilter.update(f => ({ ...f, ...patch })); this.assessmentPage.set(0); }
   showStatus(status: IncidentStatus | '') { this.resetFilters(); this.setFilters({ status }); this.tab.set('incidents'); }
   countAssessments(id: number) { return this.assessments().filter(item => item.incidentId === id).length; }
   showDetails(id: number) { this.formError.set(''); this.dialog.set({ kind: 'details', id }); }
-  createIncident() { this.incidentForm = newIncident(); this.openDialog({ kind: 'incident', id: null }); }
-  editIncident(item: FireIncident) { this.incidentForm = { forestZoneId: item.forestZoneId, fireDate: item.fireDate, latitude: item.latitude, longitude: item.longitude }; this.openDialog({ kind: 'incident', id: item.id }); }
+  createIncident() { this.incidentForm = newIncident(); this.openDialog({ kind: 'incident', id: null }); void this.loadForestZones(); }
+  editIncident(item: FireIncident) { this.incidentForm = { forestZoneId: item.forestZoneId, fireDate: item.fireDate, latitude: item.latitude, longitude: item.longitude }; this.openDialog({ kind: 'incident', id: item.id }); void this.loadForestZones(); }
   createAssessment(id: number | null = null) { this.assessmentForm = newAssessment(id); this.openDialog({ kind: 'assessment', id: null }); }
   editAssessment(item: DamageAssessment) { this.assessmentForm = { incidentId: item.incidentId, burnedAreaHa: item.burnedAreaHa, severity: item.severity, notes: item.notes ?? '' }; this.openDialog({ kind: 'assessment', id: item.id }); }
   private openDialog(dialog: Dialog) { this.formError.set(''); this.dialog.set(dialog); }
   close(event?: Event) { event?.preventDefault(); if (!this.saving()) { this.dialog.set(null); this.formError.set(''); } }
   backdrop(event: MouseEvent) { if (event.target === this.modal()?.nativeElement) this.close(); }
   saveIncident(id: number | null) {
+    if (this.saving()) return;
+    if (this.zonesLoading() || this.zonesError() || !this.forestZones().some(zone => zone.id === this.incidentForm.forestZoneId)) {
+      this.formError.set('Choose an available forest zone. Reload the list if needed.'); return;
+    }
     const problem = incidentValidation(this.incidentForm);
     if (problem) { this.formError.set(problem); return; }
-    return this.mutate(() => id === null ? this.api.createIncident(this.incidentForm) : this.api.updateIncident(id, this.incidentForm), id === null ? 'Fire incident reported.' : `Incident #${id} updated.`);
+    if (id === null) return this.report();
+    return this.mutate(() => this.api.updateIncident(id, this.incidentForm), `Incident #${id} updated.`);
+  }
+  /** Creates the incident, then sends the photos taken in the form. With photos, the new incident opens so the checks can be seen. */
+  private async report() {
+    if (this.saving()) return;
+    this.saving.set(true); this.formError.set('');
+    let incident: FireIncident;
+    try { incident = await this.api.createIncident(this.incidentForm); }
+    catch (error) { if (!this.destroyed) this.formError.set(this.message(error)); this.saving.set(false); return; }
+    const photos = this.reportPhotos();
+    const result = photos ? await photos.uploadPending(incident.id) : { sent: 0, failed: 0 };
+    this.saving.set(false);
+    if (this.destroyed) return;
+    await this.refresh();
+    if (this.destroyed) return;
+    this.dialog.set(result.sent || result.failed ? { kind: 'details', id: incident.id } : null);
+    this.notify(result.failed
+      ? `Incident #${incident.id} reported, but ${result.failed} photo${result.failed === 1 ? '' : 's'} could not be sent. Take ${result.failed === 1 ? 'it' : 'them'} again in Field photos.`
+      : `Incident #${incident.id} reported${result.sent ? ` with ${result.sent} photo${result.sent === 1 ? '' : 's'}` : ''}.`);
   }
   saveAssessment(id: number | null) {
     const problem = assessmentValidation(this.assessmentForm);
@@ -125,7 +191,7 @@ export class FieldIncidents implements OnInit, OnDestroy {
       run: () => this.api.updateStatus(item.id, status), success: `Incident #${item.id} ${statusLabel(status).toLowerCase()}.` });
   }
   deleteIncident(item: FireIncident) {
-    this.openDialog({ kind: 'confirm', title: `Delete incident #${item.id}?`, message: 'This permanently removes the incident. Incidents with damage assessments cannot be deleted; remove their assessments first.', action: 'Delete incident', danger: true,
+    this.openDialog({ kind: 'confirm', title: `Delete incident #${item.id}?`, message: 'This permanently removes the incident and its field photos. Incidents with damage assessments cannot be deleted; remove their assessments first.', action: 'Delete incident', danger: true,
       run: () => this.api.deleteIncident(item.id), success: `Incident #${item.id} deleted.` });
   }
   deleteAssessment(item: DamageAssessment) {

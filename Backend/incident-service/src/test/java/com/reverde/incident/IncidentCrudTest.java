@@ -17,9 +17,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @Transactional
 class IncidentCrudTest {
+    @org.springframework.boot.test.mock.mockito.MockBean
+    com.reverde.incident.client.ForestClient forests;
+
+    @org.junit.jupiter.api.BeforeEach
+    void existingZones() {
+        org.mockito.Mockito.when(forests.getZone(org.mockito.ArgumentMatchers.anyLong())).thenAnswer(call ->
+            new com.reverde.incident.client.ForestZoneResponse(call.getArgument(0), "Test forest", "Test", 0.0, 0.0));
+    }
+
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
-    private final String incident = "{\"forestZoneId\":1,\"fireDate\":\"2026-11-01\",\"latitude\":0,\"longitude\":0}";
+    private final String incident = "{\"forestZoneId\":1,\"fireDate\":\"2026-11-01\",\"latitude\":36.8,\"longitude\":8.7}";
 
     @Test void bothEntitiesCanBeManagedAndBusinessConflictsAreExplained() throws Exception {
         String created = mvc.perform(post("/fire-incidents").contentType(MediaType.APPLICATION_JSON).content(incident))
@@ -29,7 +38,7 @@ class IncidentCrudTest {
         String saved = mvc.perform(post("/damage-assessments").contentType(MediaType.APPLICATION_JSON).content(assessment))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long assessmentId = json.readTree(saved).get("id").asLong();
-        mvc.perform(get("/fire-incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(assessmentId));
+        mvc.perform(get("/api/incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(assessmentId));
         mvc.perform(put("/fire-incidents/" + id).contentType(MediaType.APPLICATION_JSON).content(incident.replace("\"forestZoneId\":1", "\"forestZoneId\":2")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.forestZoneId").value(2));
         mvc.perform(put("/damage-assessments/" + assessmentId).contentType(MediaType.APPLICATION_JSON).content(assessment.replace("2.5", "3.5")))
@@ -50,5 +59,17 @@ class IncidentCrudTest {
     @Test void invalidFormsReturnFieldMessages() throws Exception {
         mvc.perform(post("/fire-incidents").contentType(MediaType.APPLICATION_JSON).content(incident.replace("\"forestZoneId\":1", "\"forestZoneId\":0")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.forestZoneId").isNotEmpty());
+    }
+
+    @Test void locationsOutsideTunisiaAreRejected() throws Exception {
+        String northPole = incident.replace("\"latitude\":36.8", "\"latitude\":90").replace("\"longitude\":8.7", "\"longitude\":180");
+        mvc.perform(post("/fire-incidents").contentType(MediaType.APPLICATION_JSON).content(northPole))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.latitude").value("The location must be in Tunisia (latitude 30.2 to 37.6)"))
+                .andExpect(jsonPath("$.errors.longitude").value("The location must be in Tunisia (longitude 7.5 to 11.6)"));
+        String paris = incident.replace("\"latitude\":36.8", "\"latitude\":48.86").replace("\"longitude\":8.7", "\"longitude\":2.35");
+        mvc.perform(post("/fire-incidents").contentType(MediaType.APPLICATION_JSON).content(paris)).andExpect(status().isBadRequest());
+        String djerba = incident.replace("\"latitude\":36.8", "\"latitude\":33.8").replace("\"longitude\":8.7", "\"longitude\":10.9");
+        mvc.perform(post("/fire-incidents").contentType(MediaType.APPLICATION_JSON).content(djerba)).andExpect(status().isCreated());
     }
 }

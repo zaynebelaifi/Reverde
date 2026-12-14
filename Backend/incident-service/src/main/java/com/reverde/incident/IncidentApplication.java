@@ -1,3 +1,13 @@
 package com.reverde.incident;
-import org.springframework.boot.SpringApplication;import org.springframework.boot.autoconfigure.SpringBootApplication;
-@SpringBootApplication public class IncidentApplication{public static void main(String[] a){SpringApplication.run(IncidentApplication.class,a);}}
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+
+@SpringBootApplication
+@EnableFeignClients
+public class IncidentApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(IncidentApplication.class, args);
+    }
+}

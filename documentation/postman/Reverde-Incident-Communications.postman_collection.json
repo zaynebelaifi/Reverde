@@ -1,0 +1,427 @@
+{
+  "info": {
+    "name": "Reverde — Incident, Forest & Recovery communications",
+    "description": "Synchronous OpenFeign demonstration through the existing gateway. Run requests in order; they create demo records. Analytics is deferred.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:18080"
+    },
+    {
+      "key": "zoneId",
+      "value": ""
+    },
+    {
+      "key": "incidentId",
+      "value": ""
+    },
+    {
+      "key": "projectId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Create a demo forest zone",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/forests/api/forest-zones",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"OpenFeign demo {{$timestamp}}\",\"governorate\":\"Jendouba\",\"latitude\":36.95,\"longitude\":8.75}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"zoneId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Report incident — Forest validation occurs",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/incidents/fire-incidents",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"forestZoneId\":{{zoneId}},\"fireDate\":\"2026-01-01\",\"latitude\":36.95,\"longitude\":8.75}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"incidentId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Incident summary contract",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gatewayUrl}}/incidents/api/incidents/{{incidentId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Forest reads incident history through Feign",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gatewayUrl}}/forests/api/forest-zones/{{zoneId}}/incidents?status=REPORTED"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 REPORTED incident must reject project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/recovery/projects",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"incidentId\":\"{{incidentId}}\",\"forestZoneId\":\"{{zoneId}}\",\"name\":\"OpenFeign recovery demo\",\"description\":\"Synchronous validation demo\",\"plannedStartDate\":\"2027-01-01\",\"targetCompletionDate\":\"2027-12-31\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Officer marks incident VERIFIED",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/incidents/fire-incidents/{{incidentId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"VERIFIED\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Record a field damage assessment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/incidents/damage-assessments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"incidentId\":{{incidentId}},\"burnedAreaHa\":2.5,\"severity\":\"HIGH\",\"notes\":\"Demo field assessment\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 VERIFIED incident allows recovery project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/recovery/projects",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"incidentId\":\"{{incidentId}}\",\"forestZoneId\":\"{{zoneId}}\",\"name\":\"OpenFeign recovery demo\",\"description\":\"Synchronous validation demo\",\"plannedStartDate\":\"2027-01-01\",\"targetCompletionDate\":\"2027-12-31\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.collectionVariables.set(\"projectId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Recovery reads Incident assessments through Feign",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gatewayUrl}}/recovery/projects/{{projectId}}/damage-assessments"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Forest reads one incident through Feign",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{gatewayUrl}}/forests/api/forest-zones/{{zoneId}}/incidents/{{incidentId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Unknown forest zone must reject incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/incidents/fire-incidents",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"forestZoneId\":9223372036854775807,\"fireDate\":\"2026-01-01\",\"latitude\":36.95,\"longitude\":8.75}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Wrong zone must reject project",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{gatewayUrl}}/recovery/projects",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"incidentId\":\"{{incidentId}}\",\"forestZoneId\":\"9223372036854775807\",\"name\":\"OpenFeign recovery demo\",\"description\":\"Synchronous validation demo\",\"plannedStartDate\":\"2027-01-01\",\"targetCompletionDate\":\"2027-12-31\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "header": [],
+        "url": "{{gatewayUrl}}/incidents/api/forest-zones",
+        "method": "GET"
+      },
+      "name": "13 Named forest-zone choices through Incident",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "header": [],
+        "url": "{{gatewayUrl}}/incidents/api/incidents/{{incidentId}}/context",
+        "method": "GET"
+      },
+      "name": "14 Incident supplies forest name and fire location",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    },
+    {
+      "request": {
+        "header": [],
+        "url": "{{gatewayUrl}}/recovery/projects/{{projectId}}/incident-context",
+        "method": "GET"
+      },
+      "name": "15 Recovery receives forest details through Incident",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ]
+    }
+  ]
+}

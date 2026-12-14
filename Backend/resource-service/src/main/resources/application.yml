@@ -22,12 +22,19 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-  # Only used when reverde.events.enabled=true
+  # Message broker for the asynchronous events (docker compose --profile messaging up -d rabbitmq)
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s
+    listener:
+      simple:
+        # a message that throws is NOT requeued forever: it goes to the dead-letter queue
+        default-requeue-rejected: false
+        # keep starting even if RabbitMQ is not up yet; the listener reconnects on its own
+        missing-queues-fatal: false
 eureka:
   client:
     service-url:
@@ -50,7 +57,8 @@ management:
       show-details: always
   health:
     rabbit:
-      enabled: ${reverde.events.enabled}
+      # RabbitMQ being down must not mark the whole service DOWN in Eureka (REST keeps working)
+      enabled: false
   info:
     env:
       enabled: true
@@ -62,13 +70,17 @@ info:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+# Integration with recovery-service: documentation/contracts/resource-recovery-contract.md
 reverde:
   recovery:
-    # true: POST /api/resource-allocations checks the project in recovery-service through Eureka
-    validation-enabled: ${RECOVERY_VALIDATION_ENABLED:false}
+    # SYNCHRONOUS: POST /api/resource-allocations checks GET /projects/{id} in recovery-service through Eureka
+    validation-enabled: ${RECOVERY_VALIDATION_ENABLED:true}
     base-url: http://recovery-service
   events:
-    # true: ResourceAllocated / LowStockDetected are published to RabbitMQ
-    enabled: ${RESOURCE_EVENTS_ENABLED:false}
+    # ASYNCHRONOUS: publish ResourceAllocated / LowStockDetected, consume RecoveryProjectCreated
+    enabled: ${RESOURCE_EVENTS_ENABLED:true}
     exchange: reverde.events
     allocated-routing-key: resource.allocated
+    project-created-routing-key: recovery.project.created
+    project-created-queue: resources.recovery-project-created
+    dead-letter-exchange: reverde.events.dlx

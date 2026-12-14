@@ -26,11 +26,13 @@ The schema is versioned with **Flyway** (`V1` = tables, `V2` = demo data). Hiber
 ## 4. Key scenario: allocate 3 units of equipment 1 to project 45 (diagram 15)
 1. Angular / Ionic app → `POST /resources/api/resource-allocations` → **Gateway** (port 18080).
 2. The Gateway asks **Eureka** where `RESOURCE-SERVICE` runs (`lb://RESOURCE-SERVICE`) and forwards the request.
-3. *(optional)* resource-service calls `GET http://recovery-service/api/recovery-projects/45` through Eureka. Unknown project → **404**, service down → **503**.
+3. **Synchronous**: resource-service calls `GET http://recovery-service/projects/{uuid}` through Eureka. Unknown project → **404**, service down → **503**.
 4. **Pessimistic** lock on the equipment row (`SELECT … FOR UPDATE`): two simultaneous requests cannot take the same stock.
 5. Checks: usable condition and enough units. Otherwise → **409 Insufficient stock** (with `available` and `requested`).
 6. Stock is reserved and the allocation is inserted **in the same transaction**.
 7. **After commit**, the `ResourceAllocated` event is published (RabbitMQ, key `resource.allocated`, diagram 16). Response: **201 Created** with a `Location` header.
+
+The allocation form lists the projects with recovery-service's own `GET /recovery/projects`. Full contract: [`contracts/resource-recovery-contract.md`](contracts/resource-recovery-contract.md).
 
 Why the REST call before the lock? So a database lock is never held during a network call.
 Why publish after commit? So no consumer ever receives an event about an allocation that was rolled back.
@@ -50,7 +52,7 @@ Why publish after commit? So no consumer ever receives an event about an allocat
 ## 7. Demo (5 minutes)
 1. Run `run-all.bat` (it starts PostgreSQL too), then show Eureka (RESOURCE-SERVICE and API-GATEWAY are `UP`).
 2. Open the centralized Swagger, pick *Equipment & Resources*, run `GET /api/equipment/stats` (Try it out sends it to `/resources/api/equipment/stats`).
-3. `POST /resources/api/resource-allocations` with `{"equipmentId":1,"recoveryProjectId":45,"quantity":3}` → 201, then show that the stock went down.
+3. `POST /resources/api/resource-allocations` with `{"equipmentId":1,"recoveryProjectId":"<uuid of a project created in recovery>","quantity":3}` → 201, then show that the stock went down.
 4. Same request with `"quantity":999` → 409 Insufficient stock.
 5. `POST /resources/api/resource-allocations/{id}/return` → the stock goes back up.
 6. `GET /resources/api/equipment/low-stock` → the alerts.
@@ -60,6 +62,8 @@ Why publish after commit? So no consumer ever receives an event about an allocat
 
 ## 8. Likely questions
 - *Why one database per service?* Independence: each service owns its data and can evolve or be deployed on its own.
-- *What happens if recovery-service is down?* With validation enabled → 503; without validation, the ID is accepted as is.
+- *What happens if recovery-service is down?* An allocation linked to a project is refused with 503 (nothing saved); inventory, stock and allocations without a project keep working.
+- *What if a message arrives twice?* Each event has an `eventId`, stored in `processed_event` in the same transaction: the second copy is skipped.
+- *What if a message is invalid?* It is rejected without requeue and goes to the dead-letter queue (`….dlq`).
 - *How do you prevent over-allocation?* A pessimistic lock when allocating, `@Version` (optimistic lock) on updates, and a database constraint `CHECK (quantity >= 0)`.
 - *Why RabbitMQ in addition to REST?* REST when the answer is needed right away (does the project exist?); RabbitMQ to inform other services, which process the information later.
