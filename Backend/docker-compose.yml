@@ -1,5 +1,6 @@
 # Local infrastructure for ReVerde.
 #   ./scripts/Initialize-Databases.ps1 -> one PostgreSQL server on 5432, six separate databases
+#   docker compose up -d keycloak               -> login server on http://localhost:8180 (realm reverde)
 #   docker compose --profile messaging up -d    -> + RabbitMQ (management UI http://localhost:15672, guest/guest)
 services:
   resource-db:
@@ -39,6 +40,30 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+  keycloak:
+    # Login for the apps (realm "reverde": roles REPORTER/OFFICER/ADMIN, client reverde-app). Started by
+    # scripts/Start-Reverde.ps1. Admin console: http://localhost:8180/admin (master admin: admin / admin, dev only).
+    # The realm is imported from keycloak/reverde-realm.json on the first start; accounts live in the keycloak-data volume.
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: reverde-keycloak
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8180"
+    volumes:
+      - ./keycloak/reverde-realm.json:/opt/keycloak/data/import/reverde-realm.json:ro
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
   rabbitmq:
     # Asynchronous events between services (exchange reverde.events). Started by scripts/Start-Reverde.ps1.
     image: rabbitmq:3.13-management-alpine
@@ -55,6 +80,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  keycloak-data:
   fire-risk-db-data:
   resource-db-data:
 

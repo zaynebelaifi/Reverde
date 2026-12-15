@@ -14,7 +14,6 @@ $definitions=@(
  @('recovery-service',8084,'com.reverde.recovery.RecoveryApplication'),
  @('volunteer-service',8085,'com.reverde.volunteer.VolunteerApplication'),
  @('resource-service',8086,'com.reverde.resource.ResourceApplication'),
- @('auth-service',8087,'com.reverde.auth.AuthApplication'),
  @('api-gateway',18080,'com.reverde.gateway.ApiGatewayApplication')
 )
 foreach($definition in $definitions + ,@('analytics-service',8090,'')){
@@ -28,11 +27,11 @@ if($InstallPython){
  if($LASTEXITCODE){throw 'Python installation failed.'}
 }
 if(!(Test-Path $python)){throw 'Initialize Python with -InstallPython.'}
-# All seven databases are separate databases on the project PostgreSQL server.
+# All six business databases are separate databases on the project PostgreSQL server.
 if(!$SkipDatabase){
  & (Join-Path $PSScriptRoot 'Initialize-Databases.ps1') *> (Join-Path $runtime 'databases.log')
  if(!$?){throw "Database setup failed. See $runtime/databases.log"}
- Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db, auth_db'
+ Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db'
 }
 # RabbitMQ carries the asynchronous events between services (also started with -SkipDatabase).
 # docker writes progress to stderr: Windows PowerShell 5.1 must not treat it as an error, so only the exit code is checked.
@@ -41,6 +40,12 @@ $previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
 $rabbitExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
 if($rabbitExit){throw "RabbitMQ did not start. See $runtime/rabbitmq.log"}
 Write-Output 'RabbitMQ ready on 5672 (management UI http://localhost:15672, guest/guest)'
+# Keycloak is the login server for the apps (realm reverde). The first start downloads the image and imports the realm.
+$previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
+& docker compose -f (Join-Path $backend 'docker-compose.yml') up -d --wait keycloak *> (Join-Path $runtime 'keycloak.log')
+$keycloakExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
+if($keycloakExit){throw "Keycloak did not start. See $runtime/keycloak.log"}
+Write-Output 'Keycloak ready on 8180 (realm reverde; admin console http://localhost:8180/admin/reverde/console/)'
 if(!$SkipBuild){foreach($definition in $definitions){
  $directory=Join-Path $backend $definition[0]
  & "$directory/mvnw.cmd" -B -f "$directory/pom.xml" compile dependency:build-classpath '-DincludeScope=runtime' '-Dmdep.outputFile=target/integration-classpath.txt' *> (Join-Path $runtime "$($definition[0])-build.log")

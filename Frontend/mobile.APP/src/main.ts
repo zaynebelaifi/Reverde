@@ -1,7 +1,7 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { authInterceptor } from '../../shared/auth-session';
-import { Component, inject, signal, OnInit } from '@angular/core';
+import { authInterceptor, AuthSession } from '../../shared/auth-session';
+import { Component, inject, signal, OnInit, provideAppInitializer } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Capacitor } from '@capacitor/core';
@@ -17,6 +17,7 @@ const WORKSPACES: Record<string,string> = { 'resource-service':'resources', 'inc
  templateUrl:'./app.html'})
 class App implements OnInit {
  readonly api=inject(GatewayApi);
+ private readonly auth=inject(AuthSession);
  readonly tab=signal('overview');
  readonly selected=signal<ModuleInfo|undefined>(undefined);
  address='';
@@ -24,6 +25,8 @@ class App implements OnInit {
   const native=Capacitor.isNativePlatform();
   const fallback=native?(Capacitor.getPlatform()==='android'?'http://10.0.2.2:18080':'http://localhost:18080'):'';
   await this.api.configure(fallback);this.address=this.api.base();
+  // Back from the Keycloak sign-in page: reopen the incidents screen the user signed in from.
+  if(this.auth.takeReturn()==='incidents')this.tab.set('incidents');
  }
  save(){this.api.setBase(this.address);}
  inspect(module:ModuleInfo){this.selected.set(module);if(this.hasWorkspace(module)){this.openWorkspace(module);}else{this.api.probe(module);}}
@@ -31,4 +34,4 @@ class App implements OnInit {
  hasWorkspace(module:ModuleInfo){return module.id in WORKSPACES;}
  openWorkspace(module:ModuleInfo){if(this.hasWorkspace(module))this.tab.set(WORKSPACES[module.id]);}
 }
-bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([authInterceptor])),provideIonicAngular()]}).catch(console.error);
+bootstrapApplication(App,{providers:[provideHttpClient(withInterceptors([authInterceptor])),provideAppInitializer(() => inject(AuthSession).init()),provideIonicAngular()]}).catch(console.error);

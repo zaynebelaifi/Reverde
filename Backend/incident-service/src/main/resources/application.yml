@@ -6,6 +6,12 @@ spring:
     import: "optional:file:${user.home}/.reverde/incident-db.properties"
   application:
     name: incident-service
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s
   servlet:
     multipart:
       max-file-size: 10MB
@@ -51,6 +57,10 @@ eureka:
     prefer-ip-address: false
     instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
 management:
+  health:
+    # RabbitMQ being down must not mark incident-service DOWN in Eureka: incidents still work, events are logged.
+    rabbit:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -66,6 +76,10 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 reverde:
+  events:
+    enabled: ${INCIDENT_EVENTS_ENABLED:true}
+    exchange: reverde.events
+    verified-routing-key: incident.verified
   analytics:
     # Python analytics-service, found through Eureka. Reads wait longer than Forest's 3s: the model needs time.
     base-url: ${ANALYTICS_URL:http://analytics-service}

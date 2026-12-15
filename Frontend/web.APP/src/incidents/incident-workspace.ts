@@ -8,7 +8,6 @@ import { IncidentHistory } from '../../../shared/incident-history';
 import { FireRiskCard } from '../../../shared/fire-risk-card';
 import { AuthSession, ROLE_LABELS } from '../../../shared/auth-session';
 import { LoginPanel } from '../../../shared/login-panel';
-import { AccountAdmin } from '../../../shared/account-admin';
 import {
   AssessmentDraft, DamageAssessment, FireIncident, INCIDENT_STATUSES, IncidentDraft, IncidentFilter, IncidentForestZone, IncidentStatus,
   assessmentValidation, filterIncidents, FireRiskContext, riskLabel, incidentValidation, localToday, newAssessment, newIncident, nextStatus, statusLabel
@@ -19,7 +18,7 @@ type Dialog = { kind: 'incident'; id: number | null } | { kind: 'assessment'; id
   { kind: 'details'; id: number } | { kind: 'confirm'; title: string; message: string; action: string; danger: boolean; run: () => Promise<unknown>; success: string };
 
 @Component({
-  selector: 'app-incident-workspace', standalone: true, imports: [CommonModule, FormsModule, IncidentPhotos, IncidentHistory, FireRiskCard, LoginPanel, AccountAdmin],
+  selector: 'app-incident-workspace', standalone: true, imports: [CommonModule, FormsModule, IncidentPhotos, IncidentHistory, FireRiskCard, LoginPanel],
   templateUrl: './incident-workspace.html', styleUrl: './incident-workspace.css'
 })
 export class IncidentWorkspace implements OnInit, OnDestroy {
@@ -73,8 +72,7 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   incidentForm: IncidentDraft = newIncident();
   readonly auth = inject(AuthSession);
   readonly roleLabels = ROLE_LABELS;
-  readonly accountsOpen = signal(false);
-  private lastUser: number | null | undefined = undefined;
+  private lastUser: string | null | undefined = undefined;
   assessmentForm: AssessmentDraft = newAssessment();
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private version = 0;
@@ -93,7 +91,7 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
     effect(() => {
       const user = this.auth.user()?.id ?? null;
       if (this.lastUser !== undefined && user !== this.lastUser) {
-        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.zoneRisks.set({}); this.loaded.set(false); this.dialog.set(null); this.accountsOpen.set(false); if (user !== null) this.refresh(); });
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.zoneRisks.set({}); this.loaded.set(false); this.dialog.set(null); if (user !== null) this.refresh(); });
       }
       this.lastUser = user;
     });
