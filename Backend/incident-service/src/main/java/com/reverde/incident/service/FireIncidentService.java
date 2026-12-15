@@ -34,6 +34,7 @@ public class FireIncidentService {
     private final PhotoStorage photoStorage;
     private final IncidentHistory history;
     private final FireRiskLookup fireRisk;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     public FireIncidentService(
             FireIncidentRepository fireIncidentRepository,
@@ -42,7 +43,8 @@ public class FireIncidentService {
             IncidentPhotoRepository photoRepository,
             PhotoStorage photoStorage,
             IncidentHistory history,
-            FireRiskLookup fireRisk) {
+            FireRiskLookup fireRisk,
+            org.springframework.context.ApplicationEventPublisher events) {
 
         this.fireIncidentRepository = fireIncidentRepository;
         this.damageAssessmentRepository = damageAssessmentRepository;
@@ -51,6 +53,7 @@ public class FireIncidentService {
         this.photoStorage = photoStorage;
         this.history = history;
         this.fireRisk = fireRisk;
+        this.events = events;
     }
 
     // CREATE
@@ -226,6 +229,10 @@ public class FireIncidentService {
         FireIncident saved = fireIncidentRepository.save(incident);
         history.record(id, newStatus == IncidentStatus.VERIFIED ? IncidentEventType.VERIFIED : IncidentEventType.CLOSED,
                 currentStatus + " → " + newStatus);
+        if (newStatus == IncidentStatus.VERIFIED) {
+            // Sent to RabbitMQ after the commit (IncidentEventPublisher), never for a change that is rolled back.
+            events.publishEvent(com.reverde.incident.event.IncidentVerified.of(saved, com.reverde.incident.security.Caller.current()));
+        }
         return saved;
     }
 }

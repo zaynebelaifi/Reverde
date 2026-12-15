@@ -12,7 +12,7 @@ server for all six business databases (`docker-compose.yml`). Each service retai
 
 Swagger: http://localhost:18080/swagger-ui.html. Eureka: http://localhost:8761.
 The launcher calls `scripts/Initialize-Databases.ps1`, which starts `resource-db` and provisions
-`forest_db`, `fire_risk_db`, `incident_db`, `recovery_db`, `volunteer_db`, `resource_db`, and `auth_db` on 5432.
+`forest_db`, `fire_risk_db`, `incident_db`, `recovery_db`, `volunteer_db`, and `resource_db` on 5432.
 Pass `-SkipDatabase` only if those databases and credentials are already configured.
 `stop-all.bat` leaves the database running; stop it with `docker compose stop`.
 The launcher refuses occupied ports and records owned processes/logs under ignored `.runtime/`.
@@ -23,15 +23,28 @@ web/mobile workspaces; Resources and Incidents provide web/mobile CRUD workflows
 provides web CRUD; Recovery provides project/planting endpoints and its web workspace.
 RabbitMQ consumers and Config Server remain planned.
 
-## Login (auth-service, port 8087)
+## Login (Keycloak, port 8180)
 
-`auth-service` stores accounts (BCrypt-hashed passwords) and issues signed tokens (JWT) at `/auth/login`.
+Accounts, passwords and roles live in **Keycloak** (`docker compose up -d keycloak`, also started by
+`scripts/Start-Reverde.ps1`). The realm `reverde` is imported from [keycloak/reverde-realm.json](keycloak/reverde-realm.json)
+on the first start: realm roles `REPORTER` (every new account), `OFFICER` and `ADMIN`, and the public client
+`reverde-app` (Authorization Code + PKCE) used by the web and mobile apps. The apps send the user to Keycloak's
+sign-in / sign-up page and get an access token back; passwords are never typed in the apps.
+
+- Development admin of the realm: `admin@reverde.tn` / `admin`. In the apps an admin gets an **Accounts** link to
+  the realm's admin console (`http://localhost:8180/admin/reverde/console/`): create officers there, or give an
+  existing user the `OFFICER` / `ADMIN` role under *Users → Role mapping*. The user signs out and in again to get it.
+- Keycloak's own master console: `http://localhost:8180/admin` (`admin` / `admin`, development only).
+- Change these passwords before any shared or public deployment.
+
 The gateway checks the token **only on `/incidents/**`** (except `/incidents/hello` and its API docs); every other
 route works exactly as before. With a valid token it passes the user to the service as `X-User-Id`, `X-User-Name`
 and `X-User-Role`, and it removes those headers from every client request on every route, so they cannot be faked.
-Calls between services go through Eureka directly and need no token. Another team's route can opt in later by adding
-its prefix to `reverde.auth.protected-paths` in the gateway. `JWT_SECRET` must be the same in auth-service and the
-gateway. See [auth-service/README.md](auth-service/README.md).
+Calls between services go through Eureka directly and need no token. The gateway verifies the
+token's signature with the realm's public keys (`KEYCLOAK_URL`, default `http://localhost:8180`), its expiry, the realm
+and the client; the user id is Keycloak's `sub` (a UUID), the role the strongest of `ADMIN` > `OFFICER` > `REPORTER`.
+If Keycloak is down the gateway answers 503. Another team's route can opt in later by adding its prefix to
+`reverde.auth.protected-paths` in the gateway and reading the `X-User-*` headers.
 
 See [the integration guide](../documentation/gateway-and-clients.md).
 

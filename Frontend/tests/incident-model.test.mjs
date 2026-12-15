@@ -80,3 +80,23 @@ test('officers can sort incidents by the fire risk of their zone; unknown risk g
   assert.equal(riskLabel('VERY_HIGH'), 'Very high');
   assert.equal(riskLabel('MODERATE'), 'Moderate');
 });
+
+test('a Keycloak token gives the user, with the strongest realm role', async () => {
+  const { userFromToken, sessionValid, keycloakBase } = await import('../shared/keycloak-token.ts');
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token = claims => `${encode({ alg: 'RS256' })}.${encode(claims)}.signature`;
+  const sub = '6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f';
+  assert.deepEqual(userFromToken(token({ sub, name: 'Amïra Ben Salah', email: 'a@reverde.tn', realm_access: { roles: ['default-roles-reverde', 'REPORTER', 'OFFICER'] } })),
+    { id: sub, name: 'Amïra Ben Salah', email: 'a@reverde.tn', role: 'OFFICER' });
+  assert.equal(userFromToken(token({ sub, preferred_username: 'x@reverde.tn', realm_access: { roles: ['ADMIN', 'REPORTER'] } })).role, 'ADMIN');
+  assert.equal(userFromToken(token({ sub, realm_access: { roles: ['offline_access'] } })).role, 'REPORTER');
+  assert.equal(userFromToken(token({ name: 'no subject' })), null);
+  assert.equal(userFromToken('not-a-token'), null);
+  const user = { id: sub, name: 'A', email: '', role: 'OFFICER' };
+  const session = { accessToken: 'a.b.c', refreshToken: 'r', idToken: 'i', expiresAt: 1000, refreshExpiresAt: 5000, user };
+  assert.equal(sessionValid(session, 2000), true);   // access token expired, but it can still be refreshed
+  assert.equal(sessionValid(session, 6000), false);  // nothing left: sign in again
+  assert.equal(sessionValid({ ...session, user: { ...user, id: 7 } }, 2000), false); // a session from the old numeric login
+  assert.equal(keycloakBase('', { protocol: 'http:', hostname: 'localhost' }), 'http://localhost:8180');
+  assert.equal(keycloakBase('http://10.0.2.2:18080', { protocol: 'http:', hostname: 'localhost' }), 'http://10.0.2.2:8180');
+});

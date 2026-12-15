@@ -70,7 +70,7 @@ class IncidentHistoryTest {
                 .andExpect(jsonPath("$[0].actorRole").value("REPORTER"))
                 .andExpect(jsonPath("$[1].details").value("Fire date 2026-11-01 → 2026-11-02"))
                 .andExpect(jsonPath("$[2].actorName").value("Officer Amine"))
-                .andExpect(jsonPath("$[2].actorId").value(20))
+                .andExpect(jsonPath("$[2].actorId").value("20"))
                 .andExpect(jsonPath("$[2].details").value("REPORTED → VERIFIED"))
                 .andExpect(jsonPath("$[3].details", containsString("12.5 ha")));
     }

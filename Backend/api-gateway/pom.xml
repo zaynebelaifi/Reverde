@@ -26,23 +26,12 @@
         </dependencies>
     </dependencyManagement>
     <dependencies>
-        <!-- Checks the login tokens signed by auth-service (see AuthenticationFilter). -->
+        <!-- Checks the Keycloak access tokens against the realm public keys (see AuthenticationFilter). -->
+        <!-- Checks Keycloak's access tokens (JWT, RS256, public keys from the realm's JWKS). Only the JOSE part of
+             Spring Security: no security filter chain is added, so other routes are unchanged. -->
         <dependency>
-            <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-api</artifactId>
-            <version>0.12.6</version>
-        </dependency>
-        <dependency>
-            <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-impl</artifactId>
-            <version>0.12.6</version>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.jsonwebtoken</groupId>
-            <artifactId>jjwt-jackson</artifactId>
-            <version>0.12.6</version>
-            <scope>runtime</scope>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>

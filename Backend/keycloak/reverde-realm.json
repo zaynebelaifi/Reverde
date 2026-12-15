@@ -1,0 +1,143 @@
+{
+  "realm": "reverde",
+  "displayName": "ReVerde",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "verifyEmail": false,
+  "rememberMe": true,
+  "passwordPolicy": "length(8)",
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 28800,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "REPORTER",
+        "description": "Reports fires; sees and edits only their own reports while still REPORTED."
+      },
+      {
+        "name": "OFFICER",
+        "description": "Sees every report; verifies, closes, deletes; records damage assessments; sees the fire risk."
+      },
+      {
+        "name": "ADMIN",
+        "description": "Everything an officer does, plus managing accounts in this realm."
+      },
+      {
+        "name": "default-roles-reverde",
+        "description": "Given to every new account, including self sign-up: a new account is a REPORTER.",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "REPORTER",
+            "offline_access",
+            "uma_authorization"
+          ],
+          "client": {
+            "account": [
+              "view-profile",
+              "manage-account"
+            ]
+          }
+        }
+      },
+      {
+        "name": "offline_access",
+        "description": "${role_offline-access}",
+        "composite": false,
+        "clientRole": false
+      },
+      {
+        "name": "uma_authorization",
+        "description": "${role_uma_authorization}",
+        "composite": false,
+        "clientRole": false
+      }
+    ]
+  },
+  "defaultRole": {
+    "name": "default-roles-reverde",
+    "composite": true,
+    "clientRole": false
+  },
+  "clients": [
+    {
+      "clientId": "reverde-app",
+      "name": "ReVerde web and mobile apps",
+      "description": "Public client: the Angular web app and the Capacitor mobile app sign in with Authorization Code + PKCE.",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:4200/*",
+        "http://localhost:8100/*",
+        "http://localhost/*",
+        "https://localhost/*",
+        "capacitor://localhost/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "+",
+        "pkce.code.challenge.method": "S256"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin@reverde.tn",
+      "email": "admin@reverde.tn",
+      "emailVerified": true,
+      "firstName": "ReVerde",
+      "lastName": "Admin",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "userLabel": "development password (see Backend/README.md)",
+          "secretData": "{\"value\": \"bFRSKd5C19EMxPT3MNkZVtUmOsi8UItnLkm6V+gwk7SXYBFcETuocbeXoQu8QICmIP13abF1Zsv6VZzjccUS0A==\", \"salt\": \"t6hQQTvonb7SwO0cX580eQ==\", \"additionalParameters\": {}}",
+          "credentialData": "{\"hashIterations\": 210000, \"algorithm\": \"pbkdf2-sha512\", \"additionalParameters\": {}}"
+        }
+      ],
+      "realmRoles": [
+        "default-roles-reverde",
+        "ADMIN"
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users",
+          "query-groups",
+          "view-realm"
+        ]
+      }
+    }
+  ]
+}

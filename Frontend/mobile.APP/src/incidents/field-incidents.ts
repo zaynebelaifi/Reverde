@@ -72,8 +72,7 @@ export class FieldIncidents implements OnInit, OnDestroy {
   incidentForm: IncidentDraft = newIncident();
   readonly auth = inject(AuthSession);
   readonly roleLabels = ROLE_LABELS;
-  readonly accountsOpen = signal(false);
-  private lastUser: number | null | undefined = undefined;
+  private lastUser: string | null | undefined = undefined;
   assessmentForm: AssessmentDraft = newAssessment();
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private version = 0;
@@ -92,7 +91,7 @@ export class FieldIncidents implements OnInit, OnDestroy {
     effect(() => {
       const user = this.auth.user()?.id ?? null;
       if (this.lastUser !== undefined && user !== this.lastUser) {
-        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.zoneRisks.set({}); this.loaded.set(false); this.dialog.set(null); this.accountsOpen.set(false); if (user !== null) this.refresh(); });
+        untracked(() => { this.incidents.set([]); this.assessments.set([]); this.zoneRisks.set({}); this.loaded.set(false); this.dialog.set(null); if (user !== null) this.refresh(); });
       }
       this.lastUser = user;
     });

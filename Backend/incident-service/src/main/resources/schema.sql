@@ -68,8 +68,10 @@ ALTER TABLE incident_photos ADD COLUMN IF NOT EXISTS camera_latitude DOUBLE PREC
 ALTER TABLE incident_photos ADD COLUMN IF NOT EXISTS camera_longitude DOUBLE PRECISION;
 ALTER TABLE incident_photos ADD COLUMN IF NOT EXISTS capture_source VARCHAR(20) DEFAULT 'FILE' NOT NULL;
 
--- Who reported the incident: auth-service user id and display name (null for reports made before login existed).
-ALTER TABLE fire_incidents ADD COLUMN IF NOT EXISTS reported_by BIGINT;
+-- Who reported the incident: Keycloak user id (UUID) and display name (null for reports made before login existed).
+ALTER TABLE fire_incidents ADD COLUMN IF NOT EXISTS reported_by VARCHAR(64);
+-- Databases created with the earlier numeric ids: switch to text ids (old numbers stay as text; no rows are lost).
+ALTER TABLE fire_incidents ALTER COLUMN reported_by SET DATA TYPE VARCHAR(64);
 ALTER TABLE fire_incidents ADD COLUMN IF NOT EXISTS reporter_name VARCHAR(100);
 CREATE INDEX IF NOT EXISTS idx_incident_reported_by ON fire_incidents (reported_by);
 
@@ -80,7 +82,7 @@ CREATE TABLE IF NOT EXISTS incident_events (
     incident_id BIGINT NOT NULL,
     event_type VARCHAR(32) NOT NULL,
     occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    actor_id BIGINT,
+    actor_id VARCHAR(64),
     actor_name VARCHAR(100),
     actor_role VARCHAR(16) NOT NULL,
     details VARCHAR(500),
@@ -89,3 +91,4 @@ CREATE TABLE IF NOT EXISTS incident_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_event_incident ON incident_events (incident_id);
+ALTER TABLE incident_events ALTER COLUMN actor_id SET DATA TYPE VARCHAR(64);

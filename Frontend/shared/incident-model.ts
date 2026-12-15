@@ -4,8 +4,8 @@ export interface IncidentForestZone {
 }
 export interface FireIncident {
   id: number; forestZoneId: number; fireDate: string; latitude: number; longitude: number; status: IncidentStatus;
-  /** auth-service user id and name of who reported it; null for reports made before login existed. */
-  reportedBy?: number | null; reporterName?: string | null;
+  /** Keycloak user id and name of who reported it; null for reports made before login existed. */
+  reportedBy?: string | null; reporterName?: string | null;
 }
 export interface DamageAssessment {
   id: number; incidentId: number; burnedAreaHa: number; severity: string; notes: string | null;
@@ -79,7 +79,7 @@ export type IncidentEventType = 'REPORTED' | 'FIRE_RISK_AT_REPORT' | 'EDITED' | 
 /** One line of an incident's history (GET /fire-incidents/{id}/history). actorRole SERVICE = another microservice. */
 export interface IncidentEvent {
   id: number; incidentId: number; type: IncidentEventType; occurredAt: string;
-  actorId: number | null; actorName: string | null; actorRole: string; details: string | null;
+  actorId: string | null; actorName: string | null; actorRole: string; details: string | null;
 }
 export const EVENT_LABELS: Record<IncidentEventType, string> = {
   REPORTED: 'Fire reported', FIRE_RISK_AT_REPORT: 'Fire risk when reported', EDITED: 'Report edited', VERIFIED: 'Verified by an officer', CLOSED: 'Incident closed',
