@@ -1,0 +1,20 @@
+<section class="forest-map" aria-label="Interactive Tunisia forest biodiversity map">
+  <div class="map-toolbar">
+    <strong>Forest atlas</strong>
+    <div class="map-tabs" role="group" aria-label="Map geography">
+      <button [class.active]="mode()==='hex'" (click)="changeMode('hex')">Hexagons</button>
+      <button [class.active]="mode()==='gov'" (click)="changeMode('gov')">Governorates</button>
+      <button [class.active]="mode()==='del'" (click)="changeMode('del')">Delegations</button>
+    </div>
+    <label>Metric <select [value]="metric()" (change)="changeMetric($any($event.target).value)"><option value="biodiversityScore">Biodiversity score</option><option value="forestCoverPct">Forest cover</option><option value="observationCount">Observations</option></select></label>
+    <label>Filter <select [value]="percentile()" (change)="changePercentile($any($event.target).value)"><option value="all">All cells</option><option value="top20">Top 20%</option><option value="top10">Top 10%</option><option value="top5">Top 5%</option></select></label>
+    @if (demoData()) {<span class="demo-badge">DEMO DATA</span>}
+  </div>
+  @if(error()){<p class="map-error" role="alert">{{error()}}. Start the forest service or use the demo profile.</p>}
+  <svg viewBox="0 0 430 700" role="img" aria-label="Tunisia hexagonal forest map">
+    <path class="tunisia-outline" d="M165 24 245 10 292 72 278 160 325 244 300 340 350 430 315 520 250 615 165 665 115 575 128 470 95 385 126 290 105 205Z"/>
+    @for(feature of features();track feature.id){<polygon [attr.points]="points(feature)" [attr.fill]="fill(feature)" class="hex" [class.selected]="selected()?.id===feature.id" [attr.aria-label]="feature.properties.governorate + ' forest cell'" tabindex="0" (click)="select(feature)" (keydown.enter)="select(feature)"/>}
+  </svg>
+  @if(selected();as item){<aside class="map-panel" aria-live="polite"><button class="close" (click)="closeSelection()" aria-label="Close">×</button><span class="eyebrow">SELECTED CELL</span><h2>{{item.properties.governorate}}</h2><p>H3 {{item.id}}</p><dl><dt>Biodiversity</dt><dd>{{item.properties.biodiversityScore ?? 'Insufficient data'}}{{item.properties.biodiversityScore == null ? '' : ' / 100'}}</dd><dt>Forest cover</dt><dd>{{item.properties.forestCoverPct ?? 'Insufficient data'}}{{item.properties.forestCoverPct == null ? '' : '%'}}</dd><dt>Observations</dt><dd>{{item.properties.observationCount}}</dd></dl><small>Source: {{item.properties.source}}. Observation counts reflect sampling effort, not true abundance.</small></aside>}
+  <div class="map-legend" aria-label="Map legend"><span>Lower</span><i class="low"></i><i class="mid"></i><i class="high"></i><span>Higher</span><em>Gray: insufficient data</em></div>
+</section>

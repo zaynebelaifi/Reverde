@@ -3,10 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ForestApi, apiMessage } from '../../../shared/forest-api';
 import { BiodiversityObservation, ForestSpecies, ForestZone, Species } from '../../../shared/forest-model';
+import { ForestMap } from './forest-map';
 
 type ForestTab = 'zones' | 'species' | 'observations';
 
-@Component({ selector: 'app-forest-workspace', standalone: true, imports: [CommonModule, FormsModule],
+@Component({ selector: 'app-forest-workspace', standalone: true, imports: [CommonModule, FormsModule, ForestMap],
   templateUrl: './forest-workspace.html', styleUrl: './forest-workspace.css' })
 export class ForestWorkspace implements OnInit {
   private readonly api = inject(ForestApi);

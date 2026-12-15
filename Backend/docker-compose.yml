@@ -2,6 +2,24 @@
 #   ./scripts/Initialize-Databases.ps1 -> one PostgreSQL server on 5432, six separate databases
 #   docker compose --profile messaging up -d    -> + RabbitMQ (management UI http://localhost:15672, guest/guest)
 services:
+  forest-db:
+    image: postgis/postgis:16-3.4
+    container_name: reverde-forest-db
+    environment:
+      POSTGRES_DB: ${FOREST_DB_NAME:-forest_db}
+      POSTGRES_USER: ${FOREST_DB_USER:-reverde}
+      POSTGRES_PASSWORD: ${FOREST_DB_PASSWORD:-reverde}
+    ports:
+      - "5433:5432"
+    volumes:
+      - forest-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
   resource-db:
     image: postgres:16-alpine
     container_name: reverde-resource-db
