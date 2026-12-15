@@ -11,10 +11,13 @@
     @if (demoData()) {<span class="demo-badge">DEMO DATA</span>}
   </div>
   @if(error()){<p class="map-error" role="alert">{{error()}}. Start the forest service or use the demo profile.</p>}
-  <svg viewBox="0 0 430 700" role="img" aria-label="Tunisia hexagonal forest map">
+  <div class="map-heading"><span class="kicker">TUNISIA · FOREST BIODIVERSITY</span><h2>Living landscapes</h2><p>Explore the cells where forests hold the most life.</p></div>
+  <span class="map-compass">N</span><span class="map-coordinates">36.20° N&nbsp;&nbsp; 9.20° E</span>
+  <div class="map-stage"><svg viewBox="0 0 430 700" role="img" aria-label="Tunisia hexagonal forest map">
     <path class="tunisia-outline" d="M165 24 245 10 292 72 278 160 325 244 300 340 350 430 315 520 250 615 165 665 115 575 128 470 95 385 126 290 105 205Z"/>
     @for(feature of features();track feature.id){<polygon [attr.points]="points(feature)" [attr.fill]="fill(feature)" class="hex" [class.selected]="selected()?.id===feature.id" [attr.aria-label]="feature.properties.governorate + ' forest cell'" tabindex="0" (click)="select(feature)" (keydown.enter)="select(feature)"/>}
-  </svg>
-  @if(selected();as item){<aside class="map-panel" aria-live="polite"><button class="close" (click)="closeSelection()" aria-label="Close">×</button><span class="eyebrow">SELECTED CELL</span><h2>{{item.properties.governorate}}</h2><p>H3 {{item.id}}</p><dl><dt>Biodiversity</dt><dd>{{item.properties.biodiversityScore ?? 'Insufficient data'}}{{item.properties.biodiversityScore == null ? '' : ' / 100'}}</dd><dt>Forest cover</dt><dd>{{item.properties.forestCoverPct ?? 'Insufficient data'}}{{item.properties.forestCoverPct == null ? '' : '%'}}</dd><dt>Observations</dt><dd>{{item.properties.observationCount}}</dd></dl><small>Source: {{item.properties.source}}. Observation counts reflect sampling effort, not true abundance.</small></aside>}
+  </svg></div>
+  @if(selected();as item){<aside class="map-side" aria-live="polite"><div class="map-side-card"><button class="close" (click)="closeSelection()" aria-label="Close">×</button><span class="kicker">SELECTED CELL</span><h3>{{item.properties.governorate}}</h3><p>H3 {{item.id}}</p><dl><dt>Biodiversity</dt><dd>{{item.properties.biodiversityScore ?? 'Insufficient data'}}{{item.properties.biodiversityScore == null ? '' : ' / 100'}}</dd><dt>Forest cover</dt><dd>{{item.properties.forestCoverPct ?? 'Insufficient data'}}{{item.properties.forestCoverPct == null ? '' : '%'}}</dd><dt>Observations</dt><dd>{{item.properties.observationCount}}</dd></dl><small>Source: {{item.properties.source}}. Counts reflect sampling effort, not abundance.</small></div></aside>}
   <div class="map-legend" aria-label="Map legend"><span>Lower</span><i class="low"></i><i class="mid"></i><i class="high"></i><span>Higher</span><em>Gray: insufficient data</em></div>
+  <div class="map-status">DATA STATUS · <strong>{{demoData() ? 'DEMO / LOCAL' : 'LIVE'}}</strong></div>
 </section>
