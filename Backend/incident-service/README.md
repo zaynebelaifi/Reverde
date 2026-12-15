@@ -15,6 +15,25 @@ and `GET /api/incidents/{id}/damage-assessments` serve Biodiversity and Recovery
 Existing CRUD paths remain available. See the [communication contract](../../documentation/contracts/incident-forest-recovery-contract.md)
 for payloads, failure handling and the Postman demonstration. Analytics is deferred.
 
+## Asynchronous service communication (RabbitMQ)
+
+When an officer verifies an incident (`PATCH /fire-incidents/{id}/status` to `VERIFIED`), incident-service publishes
+an `IncidentVerified` event on the shared topic exchange `reverde.events` with routing key **`incident.verified`**:
+
+```json
+{"eventId":"…uuid…","type":"IncidentVerified","occurredAt":"2026-12-15T16:35:32Z",
+ "incidentId":25,"forestZoneId":1,"fireDate":"2026-12-14","latitude":36.78,"longitude":8.69,
+ "verifiedById":"<Keycloak user id>","verifiedByName":"Officer name"}
+```
+
+- Sent only **after the database commit** (`@TransactionalEventListener`): a refused or failed change is never announced.
+  Verifying twice, or closing, sends nothing.
+- If RabbitMQ is down the verification still succeeds; the event is logged as not sent. RabbitMQ does not affect the
+  service's health in Eureka.
+- To listen (for example Recovery preparing a project), bind a queue to `reverde.events` with key `incident.verified`.
+- Settings: `RABBITMQ_HOST`/`PORT`/`USER`/`PASSWORD` (default localhost:5672, guest), `INCIDENT_EVENTS_ENABLED=false` to turn it off.
+- Tested in `IncidentEventsTest` (event content, only after commit, RabbitMQ down).
+
 Owner: Ela. Database: PostgreSQL 16, incident_db. Only the two entity tables are created;
 there is no Flyway/history table.
 

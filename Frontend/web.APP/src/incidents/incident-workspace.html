@@ -2,9 +2,8 @@
 <section class="iw" aria-label="Fire incident workspace" [attr.aria-busy]="loading()">
   <header class="iw-head">
     <div><div class="eyebrow">FOREST OPERATIONS · INCIDENT MANAGEMENT</div><h1>Fire incidents<span>Every report. A step toward recovery.</span></h1><p class="intro">Record forest fires, verify reports, and document their impact.<br>Keep incidents and damage assessments together in one place.</p></div>
-    <div class="head-actions"><span class="who" [title]="auth.user()?.email ?? ''">{{auth.user()?.name}} · {{roleLabels[auth.user()!.role]}}</span>@if(auth.isAdmin()){<button class="secondary" (click)="accountsOpen.set(!accountsOpen())">Accounts</button>}<button class="secondary" (click)="auth.logout()">Sign out</button><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="createIncident()">+ Report incident</button></div>
+    <div class="head-actions"><a class="who" [href]="auth.accountUrl()" target="_blank" rel="noopener" [title]="(auth.user()?.email ?? '') + ' · your account (name, password)'">{{auth.user()?.name}} · {{roleLabels[auth.user()!.role]}}</a>@if(auth.isAdmin()){<a class="secondary" [href]="auth.accountsAdminUrl()" target="_blank" rel="noopener" title="Create officers and change roles in Keycloak">Accounts ↗</a>}<button class="secondary" (click)="auth.logout()">Sign out</button><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="createIncident()">+ Report incident</button></div>
   </header>
-  @if(accountsOpen() && auth.isAdmin()){<app-account-admin (closed)="accountsOpen.set(false)"></app-account-admin>}
   <nav class="iw-tabs" aria-label="Incident views">
     <button [class.active]="tab()==='dashboard'" [attr.aria-current]="tab()==='dashboard' ? 'page' : null" (click)="open('dashboard')">Dashboard</button>
     <button [class.active]="tab()==='incidents'" [attr.aria-current]="tab()==='incidents' ? 'page' : null" (click)="open('incidents')">Incidents <span>{{incidents().length}}</span></button>

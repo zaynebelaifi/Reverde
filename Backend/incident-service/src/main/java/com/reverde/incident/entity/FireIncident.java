@@ -37,9 +37,9 @@ public class FireIncident {
     @Column(nullable = false, length = 16)
     private IncidentStatus status = IncidentStatus.REPORTED;
 
-    /** auth-service id of the user who reported it; null for reports made before login existed. */
-    @Column(name = "reported_by")
-    private Long reportedBy;
+    /** Keycloak user id (UUID) of the reporter; null for reports made before login existed. */
+    @Column(name = "reported_by", length = 64)
+    private String reportedBy;
 
     @Column(name = "reporter_name", length = 100)
     private String reporterName;
@@ -58,11 +58,11 @@ public class FireIncident {
         return id;
     }
 
-    public Long getReportedBy() {
+    public String getReportedBy() {
         return reportedBy;
     }
 
-    public void setReportedBy(Long reportedBy) {
+    public void setReportedBy(String reportedBy) {
         this.reportedBy = reportedBy;
     }
 

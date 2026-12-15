@@ -12,7 +12,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * A request without them comes from another microservice (Recovery, Biodiversity) through Eureka: it is trusted
  * as before. In production only the gateway is reachable from outside, so only services can call without them.
  */
-public record Caller(Long userId, String name, Role role) {
+public record Caller(String userId, String name, Role role) {
 
     public enum Role { REPORTER, OFFICER, ADMIN, SERVICE }
 
@@ -20,6 +20,9 @@ public record Caller(Long userId, String name, Role role) {
     public static final String USER_NAME = "X-User-Name";
     public static final String USER_ROLE = "X-User-Role";
     public static final Caller SERVICE = new Caller(null, "service", Role.SERVICE);
+    /** Keycloak user ids are UUIDs; letters, digits and dashes only. */
+    private static final java.util.regex.Pattern USER_ID_FORMAT = java.util.regex.Pattern.compile("[A-Za-z0-9-]{1,64}");
+    private static final String MALFORMED = "!malformed";
 
     /** The caller of the current HTTP request; SERVICE outside a request (e.g. message listeners). */
     public static Caller current() {
@@ -32,11 +35,9 @@ public record Caller(Long userId, String name, Role role) {
     static Caller from(HttpServletRequest request) {
         String id = request.getHeader(USER_ID);
         if (id == null || id.isBlank()) return SERVICE;
-        long userId;
-        try {
-            userId = Long.parseLong(id.trim());
-        } catch (NumberFormatException e) {
-            return new Caller(-1L, "", Role.REPORTER); // malformed: the fewest rights
+        String userId = id.trim();
+        if (!USER_ID_FORMAT.matcher(userId).matches()) {
+            return new Caller(MALFORMED, "", Role.REPORTER); // malformed: the fewest rights, matches nobody's reports
         }
         String name = request.getHeader(USER_NAME);
         name = name == null ? "" : URLDecoder.decode(name, StandardCharsets.UTF_8);

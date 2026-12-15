@@ -28,8 +28,9 @@ public class IncidentEvent {
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
 
-    @Column(name = "actor_id")
-    private Long actorId;
+    /** Keycloak user id; null for calls from other microservices. */
+    @Column(name = "actor_id", length = 64)
+    private String actorId;
 
     @Column(name = "actor_name", length = 100)
     private String actorName;
@@ -43,7 +44,7 @@ public class IncidentEvent {
     protected IncidentEvent() {
     }
 
-    public IncidentEvent(Long incidentId, IncidentEventType type, Instant occurredAt, Long actorId,
+    public IncidentEvent(Long incidentId, IncidentEventType type, Instant occurredAt, String actorId,
                          String actorName, String actorRole, String details) {
         this.incidentId = incidentId;
         this.type = type;
@@ -58,7 +59,7 @@ public class IncidentEvent {
     public Long getIncidentId() { return incidentId; }
     public IncidentEventType getType() { return type; }
     public Instant getOccurredAt() { return occurredAt; }
-    public Long getActorId() { return actorId; }
+    public String getActorId() { return actorId; }
     public String getActorName() { return actorName; }
     public String getActorRole() { return actorRole; }
     public String getDetails() { return details; }

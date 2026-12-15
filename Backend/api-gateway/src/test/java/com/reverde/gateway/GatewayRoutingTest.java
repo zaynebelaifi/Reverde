@@ -21,13 +21,17 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {"eureka.client.enabled=false", "reverde.auth.jwt-secret=" + GatewayRoutingTest.SECRET}, classes = {ApiGatewayApplication.class, GatewayRoutingTest.Registry.class})
+    properties = {"eureka.client.enabled=false"}, classes = {ApiGatewayApplication.class, GatewayRoutingTest.Registry.class})
 class GatewayRoutingTest {
-    static final String SECRET = "gateway-test-secret-0123456789-abcdefghij";
     private static final List<String> SERVICES = List.of("FOREST-BIODIVERSITY", "FIRE-RISK", "INCIDENT",
-        "RECOVERY", "VOLUNTEER", "RESOURCE", "ANALYTICS", "AUTH");
+        "RECOVERY", "VOLUNTEER", "RESOURCE", "ANALYTICS");
     private static final List<String> PREFIXES = List.of("forests", "fire-risk", "incidents",
-        "recovery", "volunteers", "resources", "analytics", "auth");
+        "recovery", "volunteers", "resources", "analytics");
+    /** Stands in for the Keycloak realm's signing key; OTHER_KEY is an attacker's key. */
+    private static final java.security.KeyPair REALM_KEY = rsa();
+    private static final java.security.KeyPair OTHER_KEY = rsa();
+    private static final String ISSUER = "http://localhost:8180/realms/reverde";
+    private static final String USER = "6f1c2d3e-4b5a-4c7d-8e9f-0a1b2c3d4e5f";
     private static final HttpServer FIRST = server();
     private static final HttpServer SECOND = server();
     private static volatile boolean resourceAvailable = true;
@@ -74,9 +78,9 @@ class GatewayRoutingTest {
         assertThat(ports).containsExactlyInAnyOrder(FIRST.getAddress().getPort(), SECOND.getAddress().getPort());
     }
 
-    @Test void exposesEightDocumentationChoicesAndServesSwaggerUi() {
+    @Test void exposesSevenDocumentationChoicesAndServesSwaggerUi() {
         client.get().uri("/v3/api-docs/swagger-config").exchange().expectStatus().isOk()
-            .expectBody().jsonPath("$.urls.length()").isEqualTo(8);
+            .expectBody().jsonPath("$.urls.length()").isEqualTo(7);
         client.get().uri("/webjars/swagger-ui/index.html").exchange().expectStatus().isOk();
         client.get().uri("/incidents/v3/api-docs").exchange().expectStatus().isOk()
             .expectBody().jsonPath("$.path").isEqualTo("/v3/api-docs");
@@ -97,12 +101,38 @@ class GatewayRoutingTest {
             .expectHeader().valueEquals("Access-Control-Allow-Origin", "http://localhost:4200");
     }
 
-    private static String token(String secret, String role, long id, String name, java.time.Duration validFor) {
-        java.time.Instant now = java.time.Instant.now();
-        return io.jsonwebtoken.Jwts.builder().issuer("reverde-auth").subject(String.valueOf(id))
-            .claim("name", name).claim("role", role)
-            .issuedAt(java.util.Date.from(now.minusSeconds(60))).expiration(java.util.Date.from(now.plus(validFor)))
-            .signWith(io.jsonwebtoken.security.Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8))).compact();
+    private static java.security.KeyPair rsa() {
+        try {
+            java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A Keycloak-like access token: realm roles in realm_access.roles, app client in azp. */
+    private static String token(java.security.KeyPair key, String issuer, String client, String subject, String name,
+                                java.time.Duration validFor, String... roles) {
+        try {
+            java.time.Instant now = java.time.Instant.now();
+            com.nimbusds.jwt.JWTClaimsSet claims = new com.nimbusds.jwt.JWTClaimsSet.Builder()
+                .issuer(issuer).subject(subject).claim("azp", client).claim("typ", "Bearer")
+                .claim("name", name).claim("preferred_username", "user@reverde.tn")
+                .claim("realm_access", java.util.Map.of("roles", List.of(roles)))
+                .issueTime(java.util.Date.from(now.minusSeconds(60))).expirationTime(java.util.Date.from(now.plus(validFor)))
+                .build();
+            com.nimbusds.jwt.SignedJWT jwt = new com.nimbusds.jwt.SignedJWT(
+                new com.nimbusds.jose.JWSHeader.Builder(com.nimbusds.jose.JWSAlgorithm.RS256).keyID("test").build(), claims);
+            jwt.sign(new com.nimbusds.jose.crypto.RSASSASigner(key.getPrivate()));
+            return jwt.serialize();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String token(String name, String... roles) {
+        return token(REALM_KEY, ISSUER, "reverde-app", USER, name, java.time.Duration.ofMinutes(15), roles);
     }
 
     @Test void incidentRoutesNeedALoginButTheirStatusAndDocsDoNot() {
@@ -111,12 +141,15 @@ class GatewayRoutingTest {
             .expectBody().jsonPath("$.detail").isEqualTo("Log in first: the token is missing or has expired");
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer not-a-token")
             .exchange().expectStatus().isUnauthorized();
-        String otherSecret = token("another-secret-that-is-long-enough-0123456789", "ADMIN", 1, "Mallory", java.time.Duration.ofHours(1));
-        client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + otherSecret)
-            .exchange().expectStatus().isUnauthorized();
-        String expired = token(SECRET, "OFFICER", 1, "Old", java.time.Duration.ofSeconds(-30));
-        client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + expired)
-            .exchange().expectStatus().isUnauthorized();
+        java.time.Duration valid = java.time.Duration.ofMinutes(15);
+        for (String rejected : List.of(
+                token(OTHER_KEY, ISSUER, "reverde-app", USER, "Mallory", valid, "ADMIN"),        // not signed by the realm
+                token(REALM_KEY, ISSUER, "reverde-app", USER, "Old", java.time.Duration.ofMinutes(-5), "OFFICER"), // expired
+                token(REALM_KEY, "http://localhost:8180/realms/master", "reverde-app", USER, "M", valid, "ADMIN"), // other realm
+                token(REALM_KEY, ISSUER, "another-client", USER, "M", valid, "ADMIN"))) {        // issued to another client
+            client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + rejected)
+                .exchange().expectStatus().isUnauthorized();
+        }
         client.get().uri("/incidents/hello").exchange().expectStatus().isOk();
         client.get().uri("/incidents/v3/api-docs").exchange().expectStatus().isOk();
         // A browser's CORS preflight carries no token and must still pass.
@@ -128,27 +161,38 @@ class GatewayRoutingTest {
     }
 
     @Test void aValidTokenPassesTheUserToTheServiceAndOtherRoutesStayOpen() {
-        String officer = token(SECRET, "OFFICER", 42, "Amira Ben Salah", java.time.Duration.ofHours(1));
+        String officer = token("Amira Ben Salah", "default-roles-reverde", "REPORTER", "OFFICER");
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + officer).exchange()
             .expectStatus().isOk().expectBody()
             .jsonPath("$.path").isEqualTo("/fire-incidents")
-            .jsonPath("$.userId").isEqualTo("42")
+            .jsonPath("$.userId").isEqualTo(USER)
             .jsonPath("$.userName").isEqualTo("Amira+Ben+Salah")
             .jsonPath("$.userRole").isEqualTo("OFFICER");
-        for (String open : List.of("/forests/api/forest-zones", "/fire-risk/risk-assessments", "/recovery/hello", "/auth/login")) {
+        // The strongest realm role wins; an account with none of ours gets the fewest rights.
+        client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + token("Boss", "REPORTER", "ADMIN"))
+            .exchange().expectBody().jsonPath("$.userRole").isEqualTo("ADMIN");
+        client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + token("New", "offline_access"))
+            .exchange().expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
+        for (String open : List.of("/forests/api/forest-zones", "/fire-risk/risk-assessments", "/recovery/hello")) {
             client.get().uri(open).exchange().expectStatus().isOk();
         }
     }
 
     @Test void clientsCannotSendTheirOwnUserHeaders() {
-        String reporter = token(SECRET, "REPORTER", 7, "Sami", java.time.Duration.ofHours(1));
+        String reporter = token("Sami", "REPORTER");
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + reporter)
             .header("X-User-Role", "ADMIN").header("X-User-Id", "1").exchange()
             .expectStatus().isOk().expectBody()
-            .jsonPath("$.userId").isEqualTo("7").jsonPath("$.userRole").isEqualTo("REPORTER");
+            .jsonPath("$.userId").isEqualTo(USER).jsonPath("$.userRole").isEqualTo("REPORTER");
         client.get().uri("/fire-risk/hello").header("X-User-Role", "ADMIN").header("X-User-Id", "1").exchange()
             .expectStatus().isOk().expectBody()
             .jsonPath("$.userId").isEqualTo("null").jsonPath("$.userRole").isEqualTo("null");
+    }
+
+    @Test void keycloakBeingDownIsA503NotALoginError() {
+        client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer keycloak-down").exchange()
+            .expectStatus().isEqualTo(503)
+            .expectBody().jsonPath("$.detail").isEqualTo("The login server (Keycloak) is unavailable. Start it and try again.");
     }
 
     @Test void returnsNotFoundForUnknownPublicRoute() {
@@ -166,6 +210,17 @@ class GatewayRoutingTest {
 
     @TestConfiguration
     static class Registry {
+        /** Keycloak's role: checks signatures with the realm's public key, plus the same expiry/realm/client rules. */
+        @Bean @org.springframework.context.annotation.Primary
+        org.springframework.security.oauth2.jwt.ReactiveJwtDecoder testRealmJwtDecoder(AuthenticationFilter.AuthSettings settings) {
+            var decoder = org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder
+                .withPublicKey((java.security.interfaces.RSAPublicKey) REALM_KEY.getPublic()).build();
+            decoder.setJwtValidator(AuthenticationFilter.validator(settings));
+            return token -> token.equals("keycloak-down")
+                ? reactor.core.publisher.Mono.error(new org.springframework.security.oauth2.jwt.JwtException("Couldn't retrieve remote JWK set"))
+                : decoder.decode(token);
+        }
+
         @Bean ReactiveDiscoveryClient testDiscoveryClient() {
             return new ReactiveDiscoveryClient() {
                 public String description() { return "Test registry with two live instances per service"; }

@@ -1,7 +1,7 @@
 param([int]$PortOffset=0)
 $ErrorActionPreference='Stop'
 $gateway="http://localhost:$((18080+$PortOffset))"
-$services=@(@('forests','forest-biodiversity-service'),@('fire-risk','fire-risk-service'),@('incidents','incident-service'),@('recovery','recovery-service'),@('volunteers','volunteer-service'),@('resources','resource-service'),@('analytics','analytics-service'),@('auth','auth-service'))
+$services=@(@('forests','forest-biodiversity-service'),@('fire-risk','fire-risk-service'),@('incidents','incident-service'),@('recovery','recovery-service'),@('volunteers','volunteer-service'),@('resources','resource-service'),@('analytics','analytics-service'))
 $results=foreach($service in $services){
  $passed=$false;$details='Not ready'
  for($attempt=0;$attempt -lt 60;$attempt++){
@@ -21,6 +21,13 @@ $results=foreach($service in $services){
 $inventory=$null
 try{$inventory=Invoke-RestMethod "$gateway/resources/api/equipment/stats" -TimeoutSec 5}catch{}
 $results=@($results)+[pscustomobject]@{Service='resource-service /api/equipment/stats';Status=$(if($inventory.equipmentItems -ge 0 -and $null -ne $inventory.equipmentItems){'PASS'}else{'FAIL'});Details=$(if($inventory){"$($inventory.equipmentItems) items, $($inventory.availableUnits) units available"}else{'Inventory not reachable (is resource-db running?)'})}
+# Login server: the reverde realm must be imported in Keycloak, and incident routes must refuse calls without a token.
+$realm=$null
+try{$realm=Invoke-RestMethod 'http://localhost:8180/realms/reverde/.well-known/openid-configuration' -TimeoutSec 5}catch{}
+$results=@($results)+[pscustomobject]@{Service='Keycloak realm reverde';Status=$(if($realm.issuer -like '*/realms/reverde'){'PASS'}else{'FAIL'});Details=$(if($realm){$realm.issuer}else{'Not reachable on 8180 (docker compose up -d keycloak)'})}
+$refused=$false
+try{Invoke-RestMethod "$gateway/incidents/fire-incidents" -TimeoutSec 5|Out-Null}catch{$refused=$_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401}
+$results=@($results)+[pscustomobject]@{Service='gateway login check /incidents/**';Status=$(if($refused){'PASS'}else{'FAIL'});Details='No token: 401 expected'}
 $config=Invoke-RestMethod "$gateway/v3/api-docs/swagger-config"
 $results|Format-Table -AutoSize
 if(@($results|Where-Object Status -eq 'FAIL').Count -or @($config.urls).Count -ne 7){exit 1}

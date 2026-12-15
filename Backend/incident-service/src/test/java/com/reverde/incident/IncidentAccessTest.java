@@ -43,7 +43,7 @@ class IncidentAccessTest {
         String body = mvc.perform(as(post("/fire-incidents"), userId, name, "REPORTER")
                         .contentType(MediaType.APPLICATION_JSON).content(INCIDENT))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.reportedBy").value(userId))
+                .andExpect(jsonPath("$.reportedBy").value(String.valueOf(userId)))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("id").asLong();
     }
@@ -52,7 +52,7 @@ class IncidentAccessTest {
         mvc.perform(as(post("/fire-incidents"), 5, "Am%C3%AFra+Ben+Salah", "REPORTER")
                         .contentType(MediaType.APPLICATION_JSON).content(INCIDENT))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.reportedBy").value(5))
+                .andExpect(jsonPath("$.reportedBy").value("5"))
                 .andExpect(jsonPath("$.reporterName").value("Amïra Ben Salah"));
     }
 
@@ -117,7 +117,7 @@ class IncidentAccessTest {
         long id = report(40, "Sami");
         mvc.perform(as(get("/fire-incidents/" + id), 41, "X", "SUPERUSER")).andExpect(status().isForbidden());
         mvc.perform(as(get("/fire-incidents/" + id), 41, "X", "SERVICE")).andExpect(status().isForbidden());
-        mvc.perform(get("/fire-incidents/" + id).header("X-User-Id", "abc").header("X-User-Role", "ADMIN"))
+        mvc.perform(get("/fire-incidents/" + id).header("X-User-Id", "not a valid id!").header("X-User-Role", "ADMIN"))
                 .andExpect(status().isForbidden());
     }
 
