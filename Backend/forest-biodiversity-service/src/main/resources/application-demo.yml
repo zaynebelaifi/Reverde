@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8081}
+spring:
+  datasource:
+    url: jdbc:h2:mem:forest_demo;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:demo-schema.sql
+      data-locations: classpath:demo-data.sql
+eureka:
+  client:
+    enabled: false
+forest:
+  map:
+    demo: true

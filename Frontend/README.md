@@ -12,6 +12,10 @@ npm run mobile:sync
 npm run mobile:android     # Android Studio/SDK required
 ```
 
+For a standalone forest map demo when Docker/PostGIS is unavailable, start the service with
+`Backend\forest-biodiversity-service\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo`,
+then open `http://localhost:4200/#/forests`. The map displays clearly labelled DEMO data.
+
 Start the backend first with `Backend\run-all.bat -InstallPython`. The local
 gateway uses port 18080 to avoid the common 8080 conflict. Both clients call the API Gateway,
 never individual service ports.
