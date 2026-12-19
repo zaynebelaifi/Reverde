@@ -2,6 +2,8 @@ server:
   port: ${SERVER_PORT:8086}
   forward-headers-strategy: framework
 spring:
+  config:
+    import: optional:file:./.env[.properties],optional:file:./resource-service/.env[.properties],optional:file:./Backend/resource-service/.env[.properties]
   application:
     name: resource-service
   web:
@@ -72,6 +74,9 @@ springdoc:
     path: /swagger-ui.html
 # Integration with recovery-service: documentation/contracts/resource-recovery-contract.md
 reverde:
+  security:
+    client-secret: ${RESOURCE_OAUTH_CLIENT_SECRET:}
+    token-uri: ${SECURITY_TOKEN_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/token}
   recovery:
     # SYNCHRONOUS: POST /api/resource-allocations checks GET /projects/{id} in recovery-service through Eureka
     validation-enabled: ${RECOVERY_VALIDATION_ENABLED:true}

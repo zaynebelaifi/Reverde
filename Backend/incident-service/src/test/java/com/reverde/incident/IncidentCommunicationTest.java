@@ -93,23 +93,23 @@ class IncidentCommunicationTest {
         FireIncident incident = incidents.saveAndFlush(new FireIncident(7L, LocalDate.of(2026, 1, 1), 36.0, 9.0));
         upstreamBody.set("{\"id\":7,\"name\":\"Ain Draham\",\"latitude\":37,\"longitude\":8}");
         String url = "/api/incidents/" + incident.getId();
-        mvc.perform(get(url + "/context")).andExpect(status().isOk())
+        mvc.perform(get(url + "/context").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk())
             .andExpect(jsonPath("$.forestZoneName").value("Ain Draham"))
             .andExpect(jsonPath("$.latitude").value(36)).andExpect(jsonPath("$.longitude").value(9))
             .andExpect(jsonPath("$.fireDate").value("2026-01-01"));
         assertThat(path.get()).isEqualTo("/api/forest-zones/7");
         upstreamBody.set("{\"id\":7,\"name\":\"Renamed forest\"}");
-        mvc.perform(get(url + "/context")).andExpect(status().isOk())
+        mvc.perform(get(url + "/context").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk())
             .andExpect(jsonPath("$.forestZoneName").value("Renamed forest"));
         upstreamBody.set("{\"id\":7}");
-        mvc.perform(get(url + "/context")).andExpect(status().isBadGateway());
+        mvc.perform(get(url + "/context").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isBadGateway());
         for (int remote : new int[]{404, 503}) {
             upstreamStatus.set(remote);
-            mvc.perform(get(url + "/context")).andExpect(status().is(remote));
+            mvc.perform(get(url + "/context").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().is(remote));
         }
         int before = calls.get();
-        mvc.perform(get(url)).andExpect(status().isOk());
-        mvc.perform(get("/api/incidents/99999999/context")).andExpect(status().isNotFound());
+        mvc.perform(get(url).with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk());
+        mvc.perform(get("/api/incidents/99999999/context").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isNotFound());
         assertThat(calls.get()).isEqualTo(before);
     }
 
@@ -120,11 +120,11 @@ class IncidentCommunicationTest {
         assertThat(path.get()).isEqualTo("/api/forest-zones/7");
         assertThat(calls.get()).isEqualTo(1);
         upstreamStatus.set(503);
-        mvc.perform(get("/api/incidents/" + id)).andExpect(status().isOk())
+        mvc.perform(get("/api/incidents/" + id).with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(id)).andExpect(jsonPath("$.status").value("REPORTED"))
             .andExpect(jsonPath("$.forestZoneId").value(7)).andExpect(jsonPath("$.latitude").value(36))
             .andExpect(jsonPath("$.longitude").value(9)).andExpect(jsonPath("$.fireDate").value("2026-01-01"));
-        mvc.perform(get("/api/incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mvc.perform(get("/api/incidents/" + id + "/damage-assessments").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk()).andExpect(content().json("[]"));
         mvc.perform(put("/fire-incidents/" + id).contentType(MediaType.APPLICATION_JSON).content(request(7)))
             .andExpect(status().isOk());
         assertThat(calls.get()).isEqualTo(1);
@@ -183,10 +183,10 @@ class IncidentCommunicationTest {
         incidents.saveAndFlush(verified);
         incidents.saveAndFlush(new FireIncident(7L, LocalDate.of(2026, 1, 1), 36.0, 9.0));
         incidents.saveAndFlush(new FireIncident(8L, LocalDate.of(2026, 1, 1), 36.0, 9.0));
-        mvc.perform(get("/api/incidents?forestZoneId=7&status=VERIFIED")).andExpect(status().isOk())
+        mvc.perform(get("/api/incidents?forestZoneId=7&status=VERIFIED").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(verified.getId()));
-        mvc.perform(get("/api/incidents?forestZoneId=0")).andExpect(status().isBadRequest());
-        mvc.perform(get("/api/incidents/99999999")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/incidents?forestZoneId=0").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/incidents/99999999").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isNotFound());
         assertThat(calls.get()).isZero();
     }
 }

@@ -27,11 +27,22 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 | --- | --- | --- |
 | POST | /projects | Create a project |
 | GET | /projects | List projects |
+| GET | /projects/search | Filter, sort and paginate projects |
 | GET | /projects/{projectId} | Get one project |
+| PUT | /projects/{projectId} | Update project name, description and dates |
+| DELETE | /projects/{projectId} | Delete project and planting data; preserve audit history |
+| GET | /projects/{projectId}/history | Read append-only project change history |
 | GET | /projects/{projectId}/incident-assessments | Read the linked Incident's damage assessments |
 | PATCH | /projects/{projectId}/status | Change its status |
 | POST | /projects/{projectId}/plantings | Add a planting record |
 | GET | /projects/{projectId}/plantings | List its planting records |
+| GET | /projects/{projectId}/plantings/search | Filter, sort and paginate planting records |
+| GET | /projects/{projectId}/plantings/{plantingId} | Get a planting record |
+| PUT | /projects/{projectId}/plantings/{plantingId} | Update a planting record |
+| DELETE | /projects/{projectId}/plantings/{plantingId} | Delete a planting record without inspection history |
+| POST | /projects/{projectId}/plantings/{plantingId}/inspections | Record a field follow-up inspection |
+| GET | /projects/{projectId}/plantings/{plantingId}/inspections | List field inspections |
+| GET | /projects/{projectId}/planting-survival | Summarize latest survival observations |
 | GET | /projects/{projectId}/damage-assessments | Read assessments from Incident through OpenFeign |
 | GET | /projects/{projectId}/incident-context | Read forest name and fire location through Incident; Incident calls Biodiversity |
 | GET | /hello | Check service connectivity and instance identity |
@@ -51,15 +62,37 @@ the ID as a string in its own schema and never reads Incident's database directl
 Use `GET /projects/{projectId}/incident-assessments` to retrieve the assessment
 list owned by Incident. Through the gateway the URL is
 `http://localhost:18080/recovery/projects/{projectId}/incident-assessments`.
-The current integration does not block project creation based on incident
-status. Full request/response details are in
+Project creation requires a VERIFIED incident whose forest zone matches the
+submitted zone. Full request/response details are in
 [`documentation/contracts/incident-recovery-contract.md`](../../documentation/contracts/incident-recovery-contract.md).
 
-After a project is committed, Recovery publishes `RecoveryProjectCreated` to
-RabbitMQ exchange `reverde.events` with routing key `recovery.project.created`.
-Resource and Volunteer consume that event to populate their local project
-references. For local stack runs, start the shared RabbitMQ service. If Recovery
-runs in Docker while RabbitMQ runs on Windows, set `RABBITMQ_HOST=host.docker.internal`.
+When a project is committed, the same transaction inserts a `RecoveryProjectCreated`
+message into the PostgreSQL outbox. A scheduled publisher sends pending messages
+to RabbitMQ exchange `reverde.events`, routing key `recovery.project.created`,
+and marks them delivered only after broker confirmation. Failed/unroutable
+messages retry with exponential backoff; delivery is at least once, so consumers
+deduplicate by `eventId`. Resource and Volunteer consume this event to create
+their project read models. Their current consumers handle project creation only;
+project rename/delete propagation needs an agreed follow-up event contract. For
+local runs, start the shared RabbitMQ service. If Recovery runs in Docker while
+RabbitMQ runs on Windows, set `RABBITMQ_HOST=host.docker.internal`.
+
+Project status transitions are `PLANNED → IN_PROGRESS → COMPLETED` with
+cancellation allowed from `PLANNED` or `IN_PROGRESS`. Completed and cancelled
+projects are terminal. Every project create, edit, status change, and deletion
+creates an audit-history row. The Gateway supplies `X-User-Id` from the validated
+JWT when available; direct local calls without that header record no actor.
+
+Planting inspections are immutable observations. Each records inspected, alive,
+and dead quantities; alive plus dead must equal inspected, and inspected cannot
+exceed the planting record quantity. The survival summary uses the latest
+inspection per planting record and calculates `alive / inspected × 100`; it is
+null before any plants have been inspected.
+
+Search endpoints use zero-based `page`, `size` from 1 to 100, `sortBy`, and
+`direction=asc|desc`. They return `content`, page metadata, total count, and
+navigation flags. Existing list endpoints remain array responses for current
+frontend and service consumers.
 
 Recovery stores projects and planting records in PostgreSQL. On first startup,
 Flyway runs the versioned migration in `src/main/resources/db/migration`; Hibernate

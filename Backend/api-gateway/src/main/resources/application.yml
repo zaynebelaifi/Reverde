@@ -92,7 +92,11 @@ reverde:
     client-id: reverde-app
     protected-paths:
       - /incidents/**
+      - /recovery/**
     public-paths:
+      - /recovery/hello
+      - /recovery/v3/api-docs
+      - /recovery/v3/api-docs/**
       - /incidents/hello
       - /incidents/v3/api-docs
       - /incidents/v3/api-docs/**

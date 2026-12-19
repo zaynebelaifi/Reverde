@@ -2,6 +2,8 @@ server:
   port: ${SERVER_PORT:8085}
   forward-headers-strategy: framework
 spring:
+  config:
+    import: optional:file:./.env[.properties],optional:file:./volunteer-service/.env[.properties],optional:file:./Backend/volunteer-service/.env[.properties]
   application:
     name: volunteer-service
   datasource:
@@ -41,6 +43,9 @@ eureka:
     instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
 # Integration with recovery-service (MS4): documentation/contracts/volunteer-recovery-contract.md
 reverde:
+  security:
+    client-secret: ${VOLUNTEER_OAUTH_CLIENT_SECRET:}
+    token-uri: ${SECURITY_TOKEN_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/token}
   recovery:
     base-url: ${RECOVERY_BASE_URL:http://recovery-service}
     validation-enabled: ${RECOVERY_VALIDATION_ENABLED:true}

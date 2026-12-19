@@ -26,10 +26,13 @@ public class RecoveryProjectClient {
     private final RestClient restClient;
     private final boolean validationEnabled;
 
-    public RecoveryProjectClient(RestClient.Builder loadBalancedBuilder,
+    public RecoveryProjectClient(ServiceTokenProvider tokens, RestClient.Builder loadBalancedBuilder,
                                  @Value("${reverde.recovery.base-url:http://recovery-service}") String baseUrl,
                                  @Value("${reverde.recovery.validation-enabled:true}") boolean validationEnabled) {
-        this.restClient = loadBalancedBuilder.baseUrl(baseUrl).build();
+        this.restClient = loadBalancedBuilder.baseUrl(baseUrl).requestInterceptor((request, body, execution) -> {
+            request.getHeaders().setBearerAuth(tokens.token());
+            return execution.execute(request, body);
+        }).build();
         this.validationEnabled = validationEnabled;
     }
 

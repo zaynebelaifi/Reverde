@@ -29,6 +29,12 @@ class RecoveryProjectClientTest {
     static final UUID PROJECT = UUID.fromString("3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11");
     static final String PROJECT_URL = "http://recovery-service/projects/" + PROJECT;
 
+    private static ServiceTokenProvider tokens() {
+        ServiceTokenProvider tokens = org.mockito.Mockito.mock(ServiceTokenProvider.class);
+        org.mockito.Mockito.when(tokens.token()).thenReturn("test-token");
+        return tokens;
+    }
+
     MockRestServiceServer recoveryService;
     RecoveryProjectClient client;
 
@@ -36,7 +42,7 @@ class RecoveryProjectClientTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         recoveryService = MockRestServiceServer.bindTo(builder).build();
-        client = new RecoveryProjectClient(builder, "http://recovery-service", true);
+        client = new RecoveryProjectClient(tokens(), builder, "http://recovery-service", true);
     }
 
     @Test void acceptsAProjectThatRecoveryServiceKnows() {
@@ -71,7 +77,7 @@ class RecoveryProjectClientTest {
     @Test void validationCanBeSwitchedOff() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        RecoveryProjectClient offline = new RecoveryProjectClient(builder, "http://recovery-service", false);
+        RecoveryProjectClient offline = new RecoveryProjectClient(tokens(), builder, "http://recovery-service", false);
         assertThatCode(() -> offline.assertProjectExists(PROJECT)).doesNotThrowAnyException();
         server.verify();
     }

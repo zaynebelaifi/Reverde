@@ -78,4 +78,19 @@ public class RecoveryProject {
         this.status = status;
         this.updatedAt = Instant.now();
     }
+
+    public void repairIncidentReference(String incidentId, String forestZoneId) {
+        this.incidentId = incidentId;
+        this.forestZoneId = forestZoneId;
+        this.updatedAt = Instant.now();
+    }
+
+    public void updateDetails(String name, String description, LocalDate plannedStartDate,
+                              LocalDate targetCompletionDate) {
+        this.name = name;
+        this.description = description;
+        this.plannedStartDate = plannedStartDate;
+        this.targetCompletionDate = targetCompletionDate;
+        this.updatedAt = Instant.now();
+    }
 }

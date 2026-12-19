@@ -66,7 +66,7 @@ class IncidentAccessTest {
         mvc.perform(as(get("/fire-incidents/" + theirs), 10, "Sami", "REPORTER")).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail").value("You can only open the incidents you reported."));
         mvc.perform(as(get("/fire-incidents/" + theirs + "/photos"), 10, "Sami", "REPORTER")).andExpect(status().isForbidden());
-        mvc.perform(as(get("/api/incidents/" + mine), 10, "Sami", "REPORTER")).andExpect(status().isForbidden());
+        mvc.perform(as(get("/api/incidents/" + mine).with(RecoveryTestAuthentication.serviceJwt()), 10, "Sami", "REPORTER")).andExpect(status().isForbidden());
 
         // Officers see everything.
         mvc.perform(as(get("/fire-incidents"), 1, "Officer", "OFFICER")).andExpect(status().isOk())
@@ -123,7 +123,7 @@ class IncidentAccessTest {
 
     @Test void otherServicesWithoutUserHeadersWorkAsBefore() throws Exception {
         long id = report(50, "Sami");
-        mvc.perform(get("/api/incidents/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        mvc.perform(get("/api/incidents/" + id).with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
         mvc.perform(get("/fire-incidents")).andExpect(status().isOk());
     }
 }

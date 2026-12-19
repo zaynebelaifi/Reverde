@@ -1,0 +1,15 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Reverde - Platform" type="CompoundRunConfigurationType">
+    <toRun name="Reverde - Eureka" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Forest" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Fire Risk" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Incident" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Recovery" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Volunteer" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Resource" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Gateway" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Analytics" type="MavenRunConfiguration" />
+    <toRun name="Reverde - Frontend" type="MavenRunConfiguration" />
+    <method v="2" />
+  </configuration>
+</component>

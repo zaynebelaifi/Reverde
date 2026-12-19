@@ -1,0 +1,198 @@
+<section class="rw" aria-label="Recovery workspace">
+  <header class="rw-head">
+    <div><span class="eyebrow">MODULE WORKSPACE · RECOVERY</span><h1>Recovery &amp; reforestation<br><span>Restoring the forest.</span></h1><p>Coordinate restoration projects, field inspections and the teams supporting them.</p></div>
+    @if (auth.canReview()) {
+      <div class="actions"><button class="secondary" (click)="loadProjects()" [disabled]="loading()">Refresh</button><button class="primary" (click)="openDialog('new-project')">+ New project</button></div>
+    }
+  </header>
+  @if (!auth.canReview()) {
+    <div class="access-note">
+      <span>@if (auth.user(); as user) {Your account has the {{user.role}} role. Recovery requires OFFICER or ADMIN access. Ask your Keycloak administrator to assign a role, then sign out and sign in again.} @else {Sign in with an OFFICER or ADMIN account to access Recovery.}</span>
+      @if (auth.user(); as user) {
+        <button class="secondary" (click)="auth.logout()">Sign out</button>
+      } @else {
+        <button class="secondary" (click)="auth.login()" [disabled]="auth.busy()">Sign in</button>
+      }
+    </div>
+  }
+  @if (auth.endedReason()) {<p class="alert" role="alert">{{auth.endedReason()}}</p>}
+  @if (auth.canReview()) {
+  @if (notice()) {<p class="notice" role="status">{{notice()}}</p>}
+  @if (error()) {<p class="alert" role="alert">{{error()}} <button class="link" (click)="loadProjects()">Retry</button></p>}
+  <div class="overview-kpis">
+    <div class="overview-kpi"><span>Matching projects</span><strong>{{page()?.totalElements ?? '—'}}</strong><small>Across the current filter</small></div>
+    <div class="overview-kpi"><span>In progress</span><strong>{{pageInsights().active}}</strong><small>On this page</small></div>
+    <div class="overview-kpi"><span>Planned</span><strong>{{pageInsights().planned}}</strong><small>On this page</small></div>
+    <div class="overview-kpi warning"><span>Past target date</span><strong>{{pageInsights().overdue}}</strong><small>Open projects on this page</small></div>
+  </div>
+  <form class="filters" (ngSubmit)="search()">
+    <label>Project name<input name="searchName" [(ngModel)]="filter.name" placeholder="Search projects"></label>
+    <label>Status<select name="filterStatus" [(ngModel)]="filter.status"><option value="">All statuses</option><option value="PLANNED">Planned</option><option value="IN_PROGRESS">In progress</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label>
+    <label>Sort by<select name="sortBy" [(ngModel)]="filter.sortBy"><option value="createdAt">Created date</option><option value="name">Name</option><option value="plannedStartDate">Start date</option><option value="targetCompletionDate">Completion date</option><option value="status">Status</option></select></label>
+    <label>Order<select name="direction" [(ngModel)]="filter.direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
+    <button class="secondary" type="submit" [disabled]="loading()">Apply filters</button>
+  </form>
+  <div class="layout">
+    <aside class="panel project-list" aria-label="Projects">
+      <div class="panel-head"><h2>Projects</h2><span class="badge">{{page()?.totalElements ?? 0}}</span></div>
+      @if (loading()) {<p class="muted" role="status">Loading projects…</p>}
+      @else if (!page()?.content?.length) {<p class="muted">No projects match. Create a project or change the filters.</p>}
+      @for (project of page()?.content ?? []; track project.id) {
+        <button class="project" [class.active]="selected()?.id === project.id" (click)="select(project)">
+          <strong>{{project.name}}</strong><span class="badge">{{project.status.replace('_', ' ')}}</span><small>Zone {{project.forestZoneId}} · Incident {{project.incidentId}}</small>
+        </button>
+      }
+      @if (page(); as p) {
+        @if (p.totalPages > 1) {<div class="pagination"><button class="secondary" (click)="movePage(-1)" [disabled]="!p.hasPrevious || loading()">Previous</button><span>{{p.page + 1}} / {{p.totalPages}}</span><button class="secondary" (click)="movePage(1)" [disabled]="!p.hasNext || loading()">Next</button></div>}
+      }
+    </aside>
+    <section class="panel detail" aria-label="Project details">
+      @if (selected(); as project) {
+        <div class="panel-head"><div><span class="eyebrow">PROJECT DETAILS</span><h2>{{project.name}}</h2></div><span class="badge">{{project.status.replace('_', ' ')}}</span></div>
+        <p class="muted">{{project.description || 'No description provided.'}}</p>
+        @if (project.targetCompletionDate < currentDate && project.status !== 'COMPLETED' && project.status !== 'CANCELLED') {
+          <p class="alert">Target date has passed. Review the project schedule.</p>
+        }
+        <div class="facts"><div><small>Incident</small><strong>{{project.incidentId}}</strong></div><div><small>Forest zone</small><strong>{{project.forestZoneId}}</strong></div><div><small>Planned start</small><strong>{{project.plannedStartDate | date:'mediumDate'}}</strong></div><div><small>Target completion</small><strong>{{project.targetCompletionDate | date:'mediumDate'}}</strong></div></div>
+        @if (!hasValidReferences(project)) {
+          <div class="alert">This older project contains an invalid incident or forest-zone ID.
+            Select the verified incident it belongs to to repair the link.
+            <button class="secondary" (click)="openDialog('repair-reference')" [disabled]="!auth.canReview()">Repair incident link</button>
+          </div>
+        }
+        @if (incidentPreview(); as incident) {
+          <div class="selection-note">Linked incident #{{incident.id}} · {{incident.status}} · {{zoneName(incident.forestZoneId)}} · Fire date {{incident.fireDate | date:'mediumDate'}}</div>
+        }
+        @if (recommendation(); as suggestion) {
+          <div class="recommendation"><div><span class="eyebrow">SUGGESTED NEXT ACTION</span><p>{{suggestion.text}}</p></div>
+            <button class="secondary" (click)="openTab(suggestion.tab)">Review</button>
+          </div>
+        }
+        <div class="actions project-actions"><button class="secondary" (click)="openDialog('edit-project')">Edit project</button><button class="secondary" (click)="openDialog('status')" [disabled]="!allowedStatuses().length">Change status</button><button class="danger-link" (click)="openDialog('delete-project')">Delete project</button></div>
+        <nav class="tabs" aria-label="Project sections">
+          <button [class.active]="tab() === 'plantings'" (click)="openTab('plantings')">Plantings</button><button [class.active]="tab() === 'coordination'" (click)="openTab('coordination')">Field coordination</button><button [class.active]="tab() === 'history'" (click)="openTab('history')">History</button><button [class.active]="tab() === 'incident'" (click)="openTab('incident')">Incident details</button>
+        </nav>
+        @if (detailError()) {<p class="alert" role="alert">{{detailError()}} <button class="link" (click)="select(project)">Reload project</button></p>}
+        @if (detailLoading()) {<p class="muted" role="status">Loading project details…</p>}
+        @if (tab() === 'plantings' && !detailLoading()) {
+          @if (survival(); as s) {
+            <div class="facts metrics"><div><small>Plants recorded</small><strong>{{s.plantsPlanted}}</strong></div><div><small>Plants inspected</small><strong>{{s.plantsInspected}}</strong></div><div><small>Survival rate</small><strong>{{s.survivalRatePercent === null ? 'No inspection' : s.survivalRatePercent + '%'}}</strong></div></div>
+            @if (s.survivalRatePercent !== null && s.survivalRatePercent < 80) {<p class="alert">Survival is below the 80% review threshold. Consider a follow-up inspection.</p>}
+            @else if (s.survivalRatePercent === null) {<p class="muted">Record an inspection to calculate survival.</p>}
+          }
+          <div class="panel-head"><h3>Planting records</h3><button class="primary" (click)="openDialog('new-planting')">+ Add planting</button></div>
+          @for (planting of plantings(); track planting.id) {
+            <article class="record"><div><strong>{{speciesName(planting.speciesId)}}</strong><small>{{planting.quantity}} plants · {{planting.plantedOn | date:'mediumDate'}}</small>@if (planting.notes) {<small>{{planting.notes}}</small>}</div>
+              <div class="actions"><button class="link" (click)="openDialog('inspections', planting)">Inspections</button><button class="link" (click)="openDialog('edit-planting', planting)">Edit</button><button class="danger-link" (click)="openDialog('delete-planting', planting)">Delete</button></div>
+            </article>
+          } @empty {<p class="muted">No planting records for this project yet.</p>}
+        }
+        @if (tab() === 'coordination') {<app-recovery-links [projectId]="project.id"></app-recovery-links>}
+        @if (tab() === 'history' && !detailLoading()) {
+          <h3>Project history</h3>
+          @for (entry of history(); track entry.id) {<article class="record"><div><strong>{{entry.action}}</strong><small>{{entry.occurredAt | date:'medium'}} · {{entry.actorId || 'Actor not recorded'}}</small>@if (entry.details) {<small>{{entry.details}}</small>}@if (entry.previousStatus && entry.newStatus) {<small>{{entry.previousStatus}} → {{entry.newStatus}}</small>}</div></article>}
+          @empty {<p class="muted">No history recorded for this project.</p>}
+        }
+        @if (tab() === 'incident' && !detailLoading()) {
+          <h3>Linked incident</h3>
+          @if (!hasValidReferences(project)) {<p class="muted">Repair the incident link to load its details and damage assessments.</p>}
+          @if (incidentDetailError()) {<p class="alert">{{incidentDetailError()}}</p>}
+          @if (context(); as c) {<div class="facts"><div><small>Forest zone</small><strong>{{c.forestZoneName}}</strong></div><div><small>Incident status</small><strong>{{c.status}}</strong></div><div><small>Fire date</small><strong>{{c.fireDate | date:'mediumDate'}}</strong></div><div><small>Fire coordinates</small><strong>{{c.latitude}}, {{c.longitude}}</strong></div></div>}
+          <h3>Damage assessments</h3>
+          @if (assessmentError()) {<p class="alert">{{assessmentError()}}</p>}
+          @for (assessment of assessments(); track assessment.id) {
+            <article class="record"><div><strong>Assessment #{{assessment.id}} · {{assessment.severity}}</strong>
+              <small>{{assessment.burnedAreaHa}} hectares burned</small>
+              @if (assessment.notes) {<small>{{assessment.notes}}</small>}
+            </div></article>
+          }
+          @empty { @if (!assessmentError()) {<p class="muted">No assessments returned.</p>} }
+        }
+      } @else {<p class="muted">Select a project to view its details.</p>}
+    </section>
+  </div>
+  @if (dialog(); as mode) {
+    <div class="overlay" (click)="closeDialog()">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" (click)="$event.stopPropagation()">
+        <div class="panel-head"><h2 id="dialog-title">@switch (mode) {
+          @case ('new-project') {Create project} @case ('edit-project') {Edit project} @case ('repair-reference') {Repair incident link} @case ('status') {Change project status}
+          @case ('delete-project') {Delete project} @case ('new-planting') {Add planting record} @case ('edit-planting') {Edit planting record}
+          @case ('delete-planting') {Delete planting record} @case ('inspections') {Planting inspections}
+        }</h2><button class="link" (click)="closeDialog()" [disabled]="saving()" aria-label="Close dialog">Close</button></div>
+        @if (dialogError()) {<p class="alert" role="alert">{{dialogError()}}</p>}
+        @if (mode === 'new-project' || mode === 'edit-project') {
+          <form #projectEditor="ngForm" (ngSubmit)="projectEditor.valid && saveProject()" class="editor">
+            @if (mode === 'new-project') {
+              <p class="muted">Choose a verified Fire Incident. Its forest zone is filled automatically and validated when saving.</p>
+              @if (incidentChoicesState() === 'loading') {<p role="status">Loading verified incidents…</p>}
+              @if (incidentChoicesState() === 'error') {<p class="alert">Incident service unavailable. <button type="button" class="link" (click)="loadIncidentChoices()">Retry</button></p>}
+              <label>Verified incident<select name="incidentId" [ngModel]="projectForm.incidentId" (ngModelChange)="chooseIncident($event)" required>
+                <option value="">Choose an incident</option>
+                @for (incident of incidents(); track incident.id) {<option [value]="incident.id.toString()">#{{incident.id}} · {{zoneName(incident.forestZoneId)}} · {{incident.fireDate}}</option>}
+              </select></label>
+              @if (incidentChoicesState() === 'ready' && !incidents().length) {<p class="muted">No verified incidents are available.</p>}
+              @if (projectForm.forestZoneId) {<p class="selection-note">Forest zone · {{zoneName(projectForm.forestZoneId)}} (#{{projectForm.forestZoneId}})</p>}
+            }
+            <label>Project name<input name="name" [(ngModel)]="projectForm.name" required maxlength="160"></label>
+            <label>Description<textarea name="description" [(ngModel)]="projectForm.description" rows="3"></textarea></label>
+            <div class="form-grid"><label>Planned start<input name="start" type="date" [(ngModel)]="projectForm.plannedStartDate" required></label><label>Target completion<input name="end" type="date" [(ngModel)]="projectForm.targetCompletionDate" required></label></div>
+            <button class="primary" type="submit" [disabled]="projectEditor.invalid || saving()">{{saving() ? 'Saving…' : 'Save project'}}</button>
+          </form>
+        }
+        @if (mode === 'repair-reference') {
+          <form #repairEditor="ngForm" (ngSubmit)="repairEditor.valid && repairReference()" class="editor">
+            <p class="muted">Choose the verified incident that belongs to this project. The matching forest zone is filled automatically. This repair is recorded in project history.</p>
+            @if (incidentChoicesState() === 'loading') {<p role="status">Loading verified incidents…</p>}
+            @if (incidentChoicesState() === 'error') {<p class="alert">Incident service unavailable. <button type="button" class="link" (click)="loadIncidentChoices()">Retry</button></p>}
+            <label>Verified incident<select name="repairIncident" [ngModel]="projectForm.incidentId" (ngModelChange)="chooseIncident($event)" required>
+              <option value="">Choose an incident</option>
+              @for (incident of incidents(); track incident.id) {<option [value]="incident.id.toString()">#{{incident.id}} · {{zoneName(incident.forestZoneId)}} · {{incident.fireDate}}</option>}
+            </select></label>
+            @if (projectForm.forestZoneId) {<p class="selection-note">Forest zone · {{zoneName(projectForm.forestZoneId)}} (#{{projectForm.forestZoneId}})</p>}
+            <button class="primary" type="submit" [disabled]="repairEditor.invalid || !projectForm.forestZoneId || saving()">Save verified link</button>
+          </form>
+        }
+        @if (mode === 'status') {
+          <form #statusEditor="ngForm" (ngSubmit)="statusEditor.valid && saveStatus()" class="editor">
+            <p class="muted">Current status · {{selected()?.status}}</p>
+            <label>Next status<select name="nextStatus" [(ngModel)]="statusForm.status" required>@for (status of allowedStatuses(); track status) {<option [ngValue]="status">{{status.replace('_', ' ')}}</option>}</select></label>
+            <label>Reason<textarea name="reason" [(ngModel)]="statusForm.reason" rows="3"></textarea></label>
+            <button class="primary" [disabled]="statusEditor.invalid || saving()">Save status</button>
+          </form>
+        }
+        @if (mode === 'new-planting' || mode === 'edit-planting') {
+          <form #plantingEditor="ngForm" (ngSubmit)="plantingEditor.valid && savePlanting()" class="editor">
+            @if (speciesChoicesState() === 'loading') {<p role="status">Loading biodiversity species…</p>}
+            @if (speciesChoicesState() === 'error') {<p class="alert">Biodiversity service unavailable. <button type="button" class="link" (click)="loadSpeciesChoices()">Retry</button></p>}
+            <label>Species<select name="species" [(ngModel)]="plantingForm.speciesId" required>
+              <option value="">Choose a species</option>
+              @for (species of speciesOptions(); track species.id) {<option [value]="species.id.toString()">{{species.commonName}} · {{species.scientificName}}</option>}
+            </select></label>
+            <p class="muted">Species recorded in this forest zone appear first.</p>
+            <div class="form-grid"><label>Quantity<input name="quantity" type="number" min="1" step="1" [(ngModel)]="plantingForm.quantity" required></label><label>Planted on<input name="plantedOn" type="date" [(ngModel)]="plantingForm.plantedOn" required></label></div>
+            <div class="form-grid"><label>Latitude (optional)<input name="latitude" type="number" min="-90" max="90" step="any" [(ngModel)]="plantingForm.latitude"></label><label>Longitude (optional)<input name="longitude" type="number" min="-180" max="180" step="any" [(ngModel)]="plantingForm.longitude"></label></div>
+            <label>Notes<textarea name="notes" [(ngModel)]="plantingForm.notes" rows="3"></textarea></label>
+            <button class="primary" [disabled]="plantingEditor.invalid || saving()">Save planting</button>
+          </form>
+        }
+        @if (mode === 'delete-project' || mode === 'delete-planting') {
+          <p>{{mode === 'delete-project' ? 'Delete this project and all its planting records? The project audit history will remain.' : 'Delete this planting record? Records with inspections cannot be deleted.'}}</p>
+          <div class="actions"><button class="secondary" (click)="closeDialog()" [disabled]="saving()">Cancel</button><button class="danger" (click)="confirmDelete()" [disabled]="saving()">{{saving() ? 'Deleting…' : 'Confirm deletion'}}</button></div>
+        }
+        @if (mode === 'inspections') {
+          <p class="muted">{{editingPlanting()?.speciesId}} · {{editingPlanting()?.quantity}} plants. Each inspection is saved as a new observation.</p>
+          <form #inspectionEditor="ngForm" (ngSubmit)="inspectionEditor.valid && saveInspection()" class="editor">
+            <label>Inspection date<input name="inspectedOn" type="date" [(ngModel)]="inspectionForm.inspectedOn" required></label>
+            <div class="form-grid"><label>Inspected<input name="inspected" type="number" min="1" [max]="editingPlanting()?.quantity ?? 1" step="1" [(ngModel)]="inspectionForm.inspectedQuantity" required></label><label>Alive<input name="alive" type="number" min="0" step="1" [(ngModel)]="inspectionForm.aliveQuantity" required></label><label>Dead<input name="dead" type="number" min="0" step="1" [(ngModel)]="inspectionForm.deadQuantity" required></label></div>
+            <label>Notes<textarea name="inspectionNotes" [(ngModel)]="inspectionForm.notes" rows="2"></textarea></label>
+            <button class="primary" [disabled]="inspectionEditor.invalid || saving()">Record inspection</button>
+          </form>
+          <h3>Previous inspections</h3>
+          @for (inspection of inspections(); track inspection.id) {<article class="record"><div><strong>{{inspection.inspectedOn | date:'mediumDate'}}</strong><small>{{inspection.aliveQuantity}} alive · {{inspection.deadQuantity}} dead · {{inspection.inspectedQuantity}} inspected</small></div></article>}
+          @empty {<p class="muted">No inspections recorded yet.</p>}
+        }
+      </section>
+    </div>
+  }
+  }
+</section>

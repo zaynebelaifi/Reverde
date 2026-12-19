@@ -2,6 +2,16 @@ server:
   port: ${SERVER_PORT:8084}
   forward-headers-strategy: framework
 spring:
+  config:
+    import: optional:file:./.env[.properties],optional:file:./recovery-service/.env[.properties],optional:file:./Backend/recovery-service/.env[.properties]
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${SECURITY_ISSUER_URI:http://localhost:8180/realms/reverde}
+          jwk-set-uri: ${SECURITY_JWK_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/certs}
+          audiences:
+            - recovery-service
   application:
     name: recovery-service
   cloud:
@@ -31,6 +41,10 @@ spring:
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
     connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 eureka:
   client:
     service-url:
@@ -62,10 +76,15 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 reverde:
+  security:
+    client-secret: ${RECOVERY_OAUTH_CLIENT_SECRET:}
+    token-uri: ${SECURITY_TOKEN_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/token}
   incident:
     # Eureka resolves this logical service name to the current Incident instance.
     base-url: ${INCIDENT_BASE_URL:http://incident-service}
+    direct-url: ${INCIDENT_DIRECT_URL:}
   events:
     enabled: ${RECOVERY_EVENTS_ENABLED:true}
     exchange: reverde.events
     project-created-routing-key: recovery.project.created
+    outbox-poll-ms: ${RECOVERY_OUTBOX_POLL_MS:1000}

@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.RestClientException;
 
 @Service
 public class IncidentLookup {
@@ -62,6 +63,9 @@ public class IncidentLookup {
             return request.get();
         } catch (DecodeException ex) {
             throw invalidResponse();
+        } catch (RestClientException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Incident service authentication is unavailable.", ex);
         } catch (FeignException ex) {
             if (ex.status() == 404) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident or its forest zone was not found.");

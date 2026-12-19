@@ -27,9 +27,12 @@ public class RecoveryProjectClient {
     private final RestClient restClient;
     private final ResourceProperties.Recovery settings;
 
-    public RecoveryProjectClient(RestClient.Builder loadBalancedBuilder, ResourceProperties properties) {
+    public RecoveryProjectClient(ServiceTokenProvider tokens, RestClient.Builder loadBalancedBuilder, ResourceProperties properties) {
         this.settings = properties.recovery();
-        this.restClient = loadBalancedBuilder.baseUrl(settings.baseUrl()).build();
+        this.restClient = loadBalancedBuilder.baseUrl(settings.baseUrl()).requestInterceptor((request, body, execution) -> {
+            request.getHeaders().setBearerAuth(tokens.token());
+            return execution.execute(request, body);
+        }).build();
     }
 
     /**

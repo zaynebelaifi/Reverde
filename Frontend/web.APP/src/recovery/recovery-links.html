@@ -1,0 +1,32 @@
+<div class="links-head"><div><h3>Field coordination</h3><p>Live records linked to this project through the Gateway.</p></div><button (click)="refresh()">Refresh links</button></div>
+<div class="link-grid">
+  <section class="link-panel">
+    <span class="label">EQUIPMENT &amp; RESOURCES</span><h4>Equipment allocations</h4>
+    @switch (resourceState()) {
+      @case ('loading') {<p>Loading allocations…</p>}
+      @case ('error') {<p role="alert">Resource service unavailable. Check the Gateway and your login.</p>}
+      @case ('ready') {
+        <p class="count">{{activeUnits}} active units</p>
+        @for (item of allocations(); track item.id) {
+          <div class="item"><strong>{{item.equipmentName}}</strong><span>{{item.quantity}} units · {{item.status}}</span><small>{{item.allocatedOn | date:'mediumDate'}}</small></div>
+        } @empty {<p>No equipment allocated yet. Allocate equipment in the Equipment workspace.</p>}
+      }
+    }
+  </section>
+  <section class="link-panel">
+    <span class="label">VOLUNTEER COORDINATION</span><h4>Activities &amp; volunteers</h4>
+    @switch (volunteerState()) {
+      @case ('loading') {<p>Loading activities…</p>}
+      @case ('error') {<p role="alert">Volunteer service unavailable. Check the Gateway and your login.</p>}
+      @case ('ready') {
+        <p class="count">{{activities().length}} activities · {{registrations().length}} registrations</p>
+        @for (activity of activities(); track activity.id) {
+          <div class="item"><strong>{{activity.name}}</strong><small>{{activity.date | date:'mediumDate'}}</small></div>
+        }
+        @for (registration of registrations(); track registration.id) {
+          <div class="item"><strong>{{registration.volunteerName}}</strong><span>{{registration.activityName}} · {{registration.attended ? 'Attended' : 'Registered'}}</span></div>
+        } @empty {<p>No volunteer registrations linked yet.</p>}
+      }
+    }
+  </section>
+</div>

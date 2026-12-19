@@ -15,9 +15,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class IncidentServiceClient {
     private final RestClient client;
 
-    public IncidentServiceClient(RestClient.Builder builder,
-                                 @Value("${reverde.incident.base-url:http://incident-service}") String baseUrl) {
-        this.client = builder.baseUrl(baseUrl).build();
+    public IncidentServiceClient(RestClient.Builder builder, ServiceTokenProvider tokens,
+                                 @Value("${reverde.incident.base-url:http://incident-service}") String baseUrl,
+                                 @Value("${reverde.incident.direct-url:}") String directUrl) {
+        RestClient.Builder selected = directUrl.isBlank() ? builder.baseUrl(baseUrl) : RestClient.builder().baseUrl(directUrl);
+        this.client = selected.requestInterceptor((request, body, execution) -> {
+            request.getHeaders().setBearerAuth(tokens.token());
+            return execution.execute(request, body);
+        }).build();
     }
 
     public IncidentResponse getIncident(long incidentId) {
