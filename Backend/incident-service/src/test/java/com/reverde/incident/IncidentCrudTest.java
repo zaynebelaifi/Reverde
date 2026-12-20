@@ -38,7 +38,7 @@ class IncidentCrudTest {
         String saved = mvc.perform(post("/damage-assessments").contentType(MediaType.APPLICATION_JSON).content(assessment))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long assessmentId = json.readTree(saved).get("id").asLong();
-        mvc.perform(get("/api/incidents/" + id + "/damage-assessments")).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(assessmentId))
+        mvc.perform(get("/api/incidents/" + id + "/damage-assessments").with(RecoveryTestAuthentication.serviceJwt())).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(assessmentId))
             // The contract Recovery reads: exactly these five fields, whatever the table gains later.
             .andExpect(jsonPath("$[0].*", org.hamcrest.Matchers.hasSize(5)))
             .andExpect(jsonPath("$[0].incidentId").value(id))

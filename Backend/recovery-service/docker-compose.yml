@@ -30,6 +30,11 @@ services:
       RECOVERY_DB_USERNAME: recovery_app
       RECOVERY_DB_PASSWORD: ${RECOVERY_DB_PASSWORD:?Set RECOVERY_DB_PASSWORD in a local .env file}
       EUREKA_URL: http://host.docker.internal:8761/eureka/
+      RABBITMQ_HOST: host.docker.internal
+      RECOVERY_OAUTH_CLIENT_SECRET: ${RECOVERY_OAUTH_CLIENT_SECRET:-}
+      SECURITY_TOKEN_URI: http://host.docker.internal:8180/realms/reverde/protocol/openid-connect/token
+      SECURITY_JWK_URI: http://host.docker.internal:8180/realms/reverde/protocol/openid-connect/certs
+      INCIDENT_DIRECT_URL: http://host.docker.internal:8083
       # Eureka is running on the Windows host, so advertise its mapped host port to the host Gateway.
       SERVICE_HOST: localhost
     ports:

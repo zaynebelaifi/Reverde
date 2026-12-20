@@ -69,4 +69,14 @@ public class PlantingRecord {
     public Double getLongitude() { return longitude; }
     public String getNotes() { return notes; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public void updateDetails(String speciesId, int quantity, LocalDate plantedOn,
+                              Double latitude, Double longitude, String notes) {
+        this.speciesId = speciesId;
+        this.quantity = quantity;
+        this.plantedOn = plantedOn;
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.notes = notes;
+    }
 }

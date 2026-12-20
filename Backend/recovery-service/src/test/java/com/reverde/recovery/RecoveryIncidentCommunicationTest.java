@@ -1,7 +1,10 @@
 package com.reverde.recovery;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.reverde.recovery.domain.event.RecoveryProjectCreated;
+import com.reverde.recovery.repository.OutboxEventRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import com.reverde.recovery.repository.RecoveryProjectRepository;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -10,7 +13,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -19,15 +21,11 @@ import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
-@AutoConfigureMockMvc
+@SpringBootTest(properties = "reverde.events.enabled=false")
+@AutoConfigureMockMvc(addFilters = false)
 @Transactional
 class RecoveryIncidentCommunicationTest {
     static final AtomicInteger upstreamStatus = new AtomicInteger(200);
@@ -38,7 +36,8 @@ class RecoveryIncidentCommunicationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired RecoveryProjectRepository projects;
-    @MockBean RabbitTemplate rabbit;
+    @Autowired OutboxEventRepository outbox;
+    @MockBean com.reverde.recovery.client.ServiceTokenProvider tokens;
     static final String REQUEST = """
         {"incidentId":"31","forestZoneId":"7","name":"Restore forest",
          "plannedStartDate":"2026-01-01","targetCompletionDate":"2027-01-01"}
@@ -64,9 +63,13 @@ class RecoveryIncidentCommunicationTest {
     }
 
     @BeforeEach void resetProvider() {
+        Jwt jwt = Jwt.withTokenValue("test").header("alg", "RS256").subject("test-officer").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+        org.mockito.Mockito.when(tokens.token()).thenReturn("test-token");
         upstreamStatus.set(200); calls.set(0); path.set(null);
         upstreamBody.set("{\"id\":31,\"status\":\"VERIFIED\",\"forestZoneId\":7}");
     }
+    @AfterEach void clearSecurity() { SecurityContextHolder.clearContext(); }
     @AfterAll static void stopProvider() { provider.stop(0); }
 
     @Test void swaggerExposesRecoveryDependencyAndAssessmentRoute() throws Exception {
@@ -82,12 +85,10 @@ class RecoveryIncidentCommunicationTest {
             .andExpect(jsonPath("$.forestZoneId").value("7")).andReturn().getResponse().getContentAsString();
         String projectId = json.readTree(body).get("id").asText();
         assertThat(path.get()).isEqualTo("/api/incidents/31");
-        var event = org.mockito.ArgumentCaptor.forClass(RecoveryProjectCreated.class);
-        verify(rabbit).convertAndSend(eq("reverde.events"), eq("recovery.project.created"), event.capture());
-        assertThat(event.getValue().recoveryProjectId().toString()).isEqualTo(projectId);
-        assertThat(event.getValue().incidentId()).isEqualTo("31");
-        assertThat(event.getValue().type()).isEqualTo("RecoveryProjectCreated");
-        assertThat(projects.findById(event.getValue().recoveryProjectId())).isPresent();
+        var event = outbox.findAll().stream().filter(e -> e.getPayload().contains(projectId)).findFirst().orElseThrow();
+        assertThat(event.getEventType()).isEqualTo("RecoveryProjectCreated");
+        assertThat(event.getRoutingKey()).isEqualTo("recovery.project.created");
+        assertThat(json.readTree(event.getPayload()).get("incidentId").asText()).isEqualTo("31");
         upstreamBody.set("[{\"id\":5,\"incidentId\":31,\"burnedAreaHa\":2.5,\"severity\":\"HIGH\",\"notes\":\"Field review\"}]");
         mvc.perform(get("/projects/" + projectId + "/damage-assessments"))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].burnedAreaHa").value(2.5));
@@ -110,6 +111,7 @@ class RecoveryIncidentCommunicationTest {
 
     @Test void reportedClosedAndWrongZoneIncidentsCannotCreateProjects() throws Exception {
         long before = projects.count();
+        long outboxBefore = outbox.count();
         for (String status : new String[]{"REPORTED", "CLOSED"}) {
             upstreamBody.set("{\"id\":31,\"status\":\"" + status + "\",\"forestZoneId\":7}");
             mvc.perform(post("/projects").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
@@ -119,11 +121,12 @@ class RecoveryIncidentCommunicationTest {
         mvc.perform(post("/projects").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
             .andExpect(status().isConflict());
         assertThat(projects.count()).isEqualTo(before);
-        verify(rabbit, never()).convertAndSend(eq("reverde.events"), eq("recovery.project.created"), any(RecoveryProjectCreated.class));
+        assertThat(outbox.count()).isEqualTo(outboxBefore);
     }
 
     @Test void providerFailuresAndInvalidResponsesNeverSaveProjects() throws Exception {
         long before = projects.count();
+        long outboxBefore = outbox.count();
         for (int remote : new int[]{404, 503}) {
             upstreamStatus.set(remote);
             mvc.perform(post("/projects").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
@@ -136,7 +139,7 @@ class RecoveryIncidentCommunicationTest {
                 .andExpect(status().isBadGateway());
         }
         assertThat(projects.count()).isEqualTo(before);
-        verify(rabbit, never()).convertAndSend(eq("reverde.events"), eq("recovery.project.created"), any(RecoveryProjectCreated.class));
+        assertThat(outbox.count()).isEqualTo(outboxBefore);
     }
 
     @Test void invalidLocalInputDoesNotCallIncident() throws Exception {

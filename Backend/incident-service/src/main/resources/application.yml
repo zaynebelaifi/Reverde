@@ -2,6 +2,14 @@ server:
   port: ${SERVER_PORT:8083}
   forward-headers-strategy: framework
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${SECURITY_ISSUER_URI:http://localhost:8180/realms/reverde}
+          jwk-set-uri: ${SECURITY_JWK_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/certs}
+          audiences:
+            - incident-service
   config:
     import: "optional:file:${user.home}/.reverde/incident-db.properties"
   application:

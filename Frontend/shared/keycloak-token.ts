@@ -13,7 +13,7 @@ export const KEYCLOAK_CLIENT = 'reverde-app';
 export const STORAGE_KEY = 'reverde.session';
 export const PENDING_KEY = 'reverde.login';
 /** Gateway routes that need the login token. Other modules' routes never receive it. */
-export const TOKEN_PATHS = /^\/incidents\//;
+export const TOKEN_PATHS = /^\/(incidents|recovery)\//;
 export const ROLE_ORDER: UserRole[] = ['ADMIN', 'OFFICER', 'REPORTER'];
 
 export const ROLE_LABELS: Record<UserRole, string> = { REPORTER: 'Reporter', OFFICER: 'Officer', ADMIN: 'Administrator' };

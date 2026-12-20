@@ -1,1 +1,4 @@
 .idea/
+
+# Local Keycloak client credentials
+Backend/*/.env

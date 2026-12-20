@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = "eureka.client.enabled=false")
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(addFilters = false)
 class RecoveryTests {
     @Autowired MockMvc mockMvc;
 
@@ -28,6 +28,6 @@ class RecoveryTests {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.paths['/hello'].get.summary").isNotEmpty())
             .andExpect(jsonPath("$.components.schemas.ServiceIdentity.properties.port.type").value("integer"))
-            .andExpect(jsonPath("$.servers[0].url").value("http://localhost:18080/recovery"));
+            .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
 }

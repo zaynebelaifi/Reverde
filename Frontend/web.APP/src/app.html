@@ -33,39 +33,7 @@
   } @else if(view()==='fire-risk'){
    <section class="page"><app-fire-risk-workspace></app-fire-risk-workspace></section>
   } @else if(view()==='recovery'){
-   <section class="page recovery-page">
-    <section class="recovery-workspace" aria-label="Recovery database workspace">
-     <div class="recovery-heading"><div><span class="eyebrow">RECOVERY SERVICE · LIVE DATA</span><h1>Recovery projects</h1><p>Projects and planting records loaded through the API Gateway from Recovery’s PostgreSQL database.</p></div><button class="secondary" (click)="loadRecoveryProjects()" [disabled]="recoveryLoading()">{{recoveryLoading()?'Refreshing…':'Refresh records'}}</button></div>
-     @if(recoveryError()){<div class="recovery-alert" role="alert"><strong>Could not load Recovery data</strong><span>{{recoveryError()}}</span><small>Check that the Recovery container and Gateway are running, then refresh.</small></div>}
-     <div class="recovery-summary">
-      <article><span class="recovery-metric-label">Projects in database</span><strong>{{recoveryProjects().length}}</strong><small>Saved recovery projects</small></article>
-      <article><span class="recovery-metric-label">Planting records</span><strong>{{plantingRecords().length}}</strong><small>{{activeRecoveryProject()?.name||'Select a project'}}</small></article>
-      <article><span class="recovery-metric-label">Plants recorded</span><strong>{{totalPlanted()}}</strong><small>Quantity for selected project</small></article>
-     </div>
-     <div class="recovery-columns">
-      <section class="project-panel" aria-label="Recovery projects list">
-       <div class="panel-heading"><div><span class="eyebrow">YOUR DATA</span><h3>Projects</h3></div><span class="record-count">{{recoveryProjects().length}} total</span></div>
-       @if(recoveryLoading()&&recoveryProjects().length===0){<div class="recovery-empty"><span class="loading-mark">↻</span><p>Loading projects from Recovery…</p></div>}
-       @else if(recoveryProjects().length===0&&!recoveryError()){<div class="recovery-empty"><span class="empty-mark">↟</span><p>No recovery projects yet</p><small>Create a project through Recovery Swagger, then refresh this view.</small></div>}
-       @else if(recoveryProjects().length>0){<div class="project-list">@for(project of recoveryProjects();track project.id){<button class="project-row" [class.current]="activeRecoveryProject()?.id===project.id" (click)="selectRecoveryProject(project)"><span class="project-row-top"><strong>{{project.name}}</strong><span class="project-status" [class.status-complete]="project.status==='COMPLETED'">{{project.status.replace('_',' ')}}</span></span><span class="project-row-meta">Forest zone {{project.forestZoneId}} · Incident {{project.incidentId}}</span><span class="project-row-date">{{project.plannedStartDate|date:'mediumDate'}} – {{project.targetCompletionDate|date:'mediumDate'}}</span></button>}</div>}
-      </section>
-      <section class="plantings-panel" aria-label="Selected project's planting records">
-       @if(activeRecoveryProject();as project){
-        <div class="panel-heading detail-heading"><div><span class="eyebrow">PROJECT DETAILS</span><h3>{{project.name}}</h3><p class="subtle">{{project.description||'No description provided.'}}</p></div><span class="project-status large-status">{{project.status.replace('_',' ')}}</span></div>
-        <div class="project-facts"><div><span>Incident</span><strong>{{project.incidentId}}</strong></div><div><span>Forest zone</span><strong>{{recoveryIncidentContext()?.forestZoneName || ('Zone #'+project.forestZoneId)}}</strong></div><div><span>Target completion</span><strong>{{project.targetCompletionDate|date:'mediumDate'}}</strong></div></div>
-        @if(recoveryContextLoading()){<p class="subtle" role="status">Loading forest details from the incident…</p>}
-        @if(recoveryContextError()){<p class="recovery-error" role="alert">{{recoveryContextError()}} <button class="text-button" (click)="loadIncidentContext(project)">Retry forest details</button></p>}
-        @if(recoveryIncidentContext();as context){<div class="project-facts"><div><span>Fire date</span><strong>{{context.fireDate | date:'mediumDate'}}</strong></div><div><span>Fire latitude</span><strong>{{context.latitude}}</strong></div><div><span>Fire longitude</span><strong>{{context.longitude}}</strong></div></div>}
-        <div class="panel-heading planting-title"><div><span class="eyebrow">FIELD ACTIVITY</span><h3>Planting records</h3></div><span class="record-count">{{plantingRecords().length}} records</span></div>
-        @if(plantingsLoading()){<div class="recovery-empty compact-empty"><span class="loading-mark">↻</span><p>Loading planting records…</p></div>}
-        @else if(plantingRecords().length===0&&!recoveryError()){<div class="recovery-empty compact-empty"><span class="empty-mark">✳</span><p>No planting records for this project</p><small>Add a planting record through Recovery Swagger.</small></div>}
-        @else if(plantingRecords().length>0){<div class="table-scroll"><table class="planting-table"><thead><tr><th>Species</th><th>Quantity</th><th>Planted on</th><th>Location</th></tr></thead><tbody>@for(record of plantingRecords();track record.id){<tr><td><strong>{{record.speciesId}}</strong>@if(record.notes){<small>{{record.notes}}</small>}</td><td>{{record.quantity}}</td><td>{{record.plantedOn|date:'mediumDate'}}</td><td>{{record.latitude!==null&&record.longitude!==null?(record.latitude+', '+record.longitude):'—'}}</td></tr>}</tbody></table></div>}
-       } @else {<div class="recovery-empty detail-empty"><span class="empty-mark">↟</span><p>Select a project</p><small>Project details and planting records will appear here.</small></div>}
-      </section>
-     </div>
-    </section>
-    <div class="recovery-page-footer"><span>REVERDE · Forest protection, together.</span><button class="text-button" (click)="overview()">Return to workspace overview</button></div>
-   </section>
+   <section class="page recovery-page"><app-recovery-workspace></app-recovery-workspace></section>
   } @else {
    <section class="page">
     <div class="heading"><div><div class="eyebrow">ONE FOREST. CONNECTED ACTION.</div><h1>Every service.<br><span>One shared purpose.</span></h1><p class="intro">A workspace for the teams protecting forests, responding to fires,<br class="desktop-break"> and building what comes after.</p></div><div class="forest-art" aria-hidden="true"><div class="sun"></div><span class="tree t1">▲</span><span class="tree t2">▲</span><span class="tree t3">▲</span><div class="art-label">TUNISIA / REVERDE</div></div></div>
