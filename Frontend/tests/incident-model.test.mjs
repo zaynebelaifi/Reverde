@@ -100,3 +100,12 @@ test('a Keycloak token gives the user, with the strongest realm role', async () 
   assert.equal(keycloakBase('', { protocol: 'http:', hostname: 'localhost' }), 'http://localhost:8180');
   assert.equal(keycloakBase('http://10.0.2.2:18080', { protocol: 'http:', hostname: 'localhost' }), 'http://10.0.2.2:8180');
 });
+
+test('a photo explains how to allow location when it is blocked', async () => {
+  const { locationProblem } = await import('../shared/incident-model.ts');
+  assert.match(locationProblem(1, 'computer'), /blocked.*address bar/s);
+  assert.match(locationProblem(1, 'phone'), /Settings → Apps → ReVerde/);
+  assert.match(locationProblem(2, 'phone'), /Turn on location/);
+  assert.match(locationProblem(3, 'computer'), /too long/);
+  assert.match(locationProblem('insecure', 'computer'), /localhost or https/);
+});

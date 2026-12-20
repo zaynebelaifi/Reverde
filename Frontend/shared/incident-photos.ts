@@ -2,7 +2,7 @@ import { Component, ElementRef, OnDestroy, effect, inject, input, output, signal
 import { CommonModule } from '@angular/common';
 import { IncidentApi } from './incident-api';
 import { AuthSession } from './auth-session';
-import { IncidentPhoto, IncidentStatus, PhotoCapture, captureTime, photoValidation, photoVerdict, webcamProblem } from './incident-model';
+import { IncidentPhoto, IncidentStatus, PhotoCapture, captureTime, locationProblem, photoValidation, photoVerdict, webcamProblem } from './incident-model';
 
 type Position = { latitude: number | null; longitude: number | null };
 /** A photo taken in the report form, kept in the browser until the incident exists. */
@@ -23,12 +23,12 @@ type Pending = { blob: Blob; name: string; url: string; capture: PhotoCapture };
     <header><div><h3>{{draft() ? 'Photos of the fire' : 'Field photos'}}</h3><span class="muted">{{count()}} photo{{count() === 1 ? '' : 's'}} · {{draft() ? 'checked by Analytics after reporting' : 'checked by Analytics'}}</span></div>
       @if(status() !== 'CLOSED' && !cameraOpen()){
         @if(mode() === 'webcam'){
-          <button type="button" class="take" (click)="openCamera()" [disabled]="uploading()">{{uploading() ? 'Sending & checking…' : draft() && pending().length ? '📷 Take another' : '📷 Open camera'}}</button>
+          <button type="button" class="take" (click)="openCamera()" [disabled]="uploading() || locating()">{{locating() ? 'Checking your location…' : uploading() ? 'Sending & checking…' : draft() && pending().length ? '📷 Take another' : '📷 Open camera'}}</button>
         } @else {
-          <label class="take" [class.busy]="uploading()">
-            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="take($event)" [disabled]="uploading()">
-            {{uploading() ? 'Sending & checking…' : draft() && pending().length ? '📷 Take another' : '📷 Take photo'}}
-          </label>
+          <input #picker type="file" hidden accept="image/jpeg,image/png,image/webp" capture="environment" (change)="take($event)">
+          <button type="button" class="take" (click)="openPhoneCamera(picker)" [disabled]="uploading() || locating()">
+            {{locating() ? 'Checking your location…' : uploading() ? 'Sending & checking…' : draft() && pending().length ? '📷 Take another' : '📷 Take photo'}}
+          </button>
         }
       }
     </header>
@@ -135,13 +135,16 @@ export class IncidentPhotos implements OnDestroy {
   readonly error = signal('');
   readonly cameraOpen = signal(false);
   readonly starting = signal(false);
+  /** True while the device position is being read; a photo can only be taken once it is known. */
+  readonly locating = signal(false);
   readonly shot = signal<{ blob: Blob; url: string; capture: PhotoCapture } | null>(null);
   readonly pending = signal<Pending[]>([]);
   readonly verdict = photoVerdict;
   draft() { return this.incidentId() === null; }
   count() { return this.draft() ? this.pending().length : this.photos().length; }
   private stream: MediaStream | null = null;
-  private place: Promise<Position> | null = null;
+  /** The device position read just before the photo; photos are only taken with location allowed. */
+  private here: Position | null = null;
   private version = 0;
 
   constructor() {
@@ -175,14 +178,21 @@ export class IncidentPhotos implements OnDestroy {
 
   // ---------------------------------------------------------------- phone: rear camera through the file input
 
+  /** Location must be allowed first: only then does the phone camera open. */
+  async openPhoneCamera(picker: HTMLInputElement) {
+    if (await this.requireLocation()) picker.click();
+  }
+
   async take(event: Event) {
     const field = event.target as HTMLInputElement;
     const file = field.files?.[0] ?? null;
     field.value = '';
     const problem = photoValidation(file);
     if (problem || !file) { this.error.set(problem); return; }
-    await this.send(file, file.name || 'photo.jpg',
-      { capturedAt: captureTime(file.lastModified), ...(await this.position()), source: 'FILE' });
+    const here = this.here ?? await this.requireLocation();
+    if (!here) return;
+    this.here = null;
+    await this.send(file, file.name || 'photo.jpg', { capturedAt: captureTime(file.lastModified), ...here, source: 'FILE' });
   }
 
   // ---------------------------------------------------------------- website: live webcam in the page
@@ -191,8 +201,8 @@ export class IncidentPhotos implements OnDestroy {
     this.error.set('');
     const media = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
     if (!media?.getUserMedia) { this.error.set(webcamProblem('NoMediaDevices')); return; }
+    if (!(await this.requireLocation())) return; // location must be allowed before the camera opens
     this.cameraOpen.set(true); this.starting.set(true);
-    this.place = this.position(); // ask for the location now, so it is ready when the photo is taken
     try {
       this.stream = await media.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       if (!this.cameraOpen()) { this.stopStream(); return; }
@@ -212,8 +222,9 @@ export class IncidentPhotos implements OnDestroy {
     canvas.getContext('2d')!.drawImage(video, 0, 0);
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
     if (!blob) { this.error.set('Could not capture the photo. Try again.'); return; }
-    const position = await (this.place ?? this.position());
-    this.shot.set({ blob, url: URL.createObjectURL(blob), capture: { capturedAt, ...position, source: 'LIVE_CAMERA' } });
+    const here = this.here ?? await this.requireLocation();
+    if (!here) { this.closeCamera(); return; }
+    this.shot.set({ blob, url: URL.createObjectURL(blob), capture: { capturedAt, ...here, source: 'LIVE_CAMERA' } });
     this.stopStream();
   }
 
@@ -222,7 +233,7 @@ export class IncidentPhotos implements OnDestroy {
     this.starting.set(true);
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      this.place = this.position();
+      void this.refreshLocation();
       await this.attach();
     } catch (e) { this.closeCamera(); this.error.set(webcamProblem(e instanceof Error ? e.name : '')); }
     finally { this.starting.set(false); }
@@ -234,7 +245,7 @@ export class IncidentPhotos implements OnDestroy {
     if (await this.send(shot.blob, 'webcam.jpg', shot.capture)) this.closeCamera();
   }
 
-  closeCamera() { this.stopStream(); this.clearShot(); this.cameraOpen.set(false); this.place = null; }
+  closeCamera() { this.stopStream(); this.clearShot(); this.cameraOpen.set(false); this.here = null; }
 
   private async attach() {
     // The <video> appears once cameraOpen is true; wait a tick for Angular to render it.
@@ -289,13 +300,30 @@ export class IncidentPhotos implements OnDestroy {
     finally { this.uploading.set(false); }
   }
 
-  /** The device's position; null if location is off or refused (the photo is still sent, with a warning). */
-  private position(): Promise<Position> {
-    const none = { latitude: null, longitude: null };
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(none);
+  /**
+   * Reads the device position before a photo is taken (the browser or phone asks for permission).
+   * If location is refused or off, the photo is not allowed: the reason and how to allow it are shown instead.
+   */
+  private async requireLocation(): Promise<Position | null> {
+    this.error.set(''); this.locating.set(true);
+    try {
+      const result = await this.position();
+      if ('code' in result) { this.here = null; this.error.set(locationProblem(result.code, this.mode() === 'webcam' ? 'computer' : 'phone')); return null; }
+      this.here = result;
+      return result;
+    } finally { this.locating.set(false); }
+  }
+  /** A new position for a retake; keeps the previous one if the new reading fails. */
+  private async refreshLocation() {
+    const result = await this.position();
+    if (!('code' in result)) this.here = result;
+  }
+  private position(): Promise<Position | { code: Parameters<typeof locationProblem>[0] }> {
+    if (typeof navigator === 'undefined' || !navigator.geolocation)
+      return Promise.resolve({ code: globalThis.isSecureContext === false ? 'insecure' : 'unsupported' });
     return new Promise(resolve => navigator.geolocation.getCurrentPosition(
       p => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
-      () => resolve(none), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }));
+      e => resolve({ code: e.code }), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }));
   }
   private message(e: unknown) { return e instanceof Error ? e.message : 'Something went wrong. Please try again.'; }
 }
