@@ -1,7 +1,6 @@
 package com.reverde.incident.controller;
 
 import com.reverde.incident.dto.IncidentSummary;
-import com.reverde.incident.entity.DamageAssessment;
 import com.reverde.incident.entity.IncidentStatus;
 import com.reverde.incident.service.DamageAssessmentService;
 import com.reverde.incident.service.FireIncidentService;
@@ -50,9 +49,10 @@ public class IncidentReadController {
 
     @GetMapping("/{incidentId}/damage-assessments")
     @Operation(summary = "Read an incident's damage assessments")
-    public List<DamageAssessment> assessments(@PathVariable Long incidentId) {
+    public List<com.reverde.incident.dto.DamageAssessmentSummary> assessments(@PathVariable Long incidentId) {
         requireReviewer();
-        return assessments.getAssessmentsByIncidentId(incidentId);
+        return assessments.getAssessmentsByIncidentId(incidentId).stream()
+                .map(com.reverde.incident.dto.DamageAssessmentSummary::from).toList();
     }
 
     @GetMapping("/{incidentId}/context")

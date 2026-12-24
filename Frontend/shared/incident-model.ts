@@ -138,3 +138,19 @@ export function webcamProblem(errorName: string): string {
     default: return 'The camera could not be started. Try again.';
   }
 }
+
+/** Which device a photo is taken with, for the "allow location" instructions. */
+export type LocationDevice = 'computer' | 'phone';
+/** Why the location could not be read before a photo, in words for the reporter. Codes: 1 refused, 2 unavailable, 3 timeout. */
+export function locationProblem(code: number | 'unsupported' | 'insecure', device: LocationDevice): string {
+  const allow = device === 'phone'
+    ? 'Open your phone\'s Settings → Apps → ReVerde → Permissions → Location, choose "Allow", turn on Location, then try again.'
+    : 'Click the icon on the left of the address bar, set Location to "Allow", then try again.';
+  switch (code) {
+    case 1: return 'Location access is blocked. A photo can only be taken with your location, so it can be trusted. ' + allow;
+    case 2: return 'Your position could not be found. Turn on location (GPS) on this device, then try again.';
+    case 3: return 'Finding your position took too long. Move to an open area if you can, then try again.';
+    case 'insecure': return 'Location only works when the site is opened on localhost or https.';
+    default: return 'This browser cannot share its location, so photos cannot be taken with it. Use another browser or the ReVerde phone app.';
+  }
+}
