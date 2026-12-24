@@ -16,7 +16,7 @@ spring:
       cache:
         enabled: false
   datasource:
-    url: ${FOREST_DB_URL:jdbc:postgresql://localhost:5432/forest_db}
+    url: ${FOREST_DB_URL:jdbc:postgresql://localhost:5433/forest_db}
     username: ${FOREST_DB_USER:reverde}
     password: ${FOREST_DB_PASSWORD:reverde}
   jpa:
@@ -56,3 +56,14 @@ info:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+forest:
+  jobs:
+    bootstrap: ${FOREST_JOBS_BOOTSTRAP:false}
+    boundaries-sync: ${FOREST_JOB_BOUNDARIES:0 0 3 1 * *}
+    forests-protected-sync: ${FOREST_JOB_FORESTS:0 30 3 1 * *}
+    land-cover-sync: ${FOREST_JOB_LAND_COVER:0 0 4 1 1 *}
+    tree-cover-loss-sync: ${FOREST_JOB_TREE_LOSS:0 30 4 1 1 *}
+    species-occurrences-sync: ${FOREST_JOB_SPECIES:0 0 3 * * 1}
+    fire-hotspots-sync: ${FOREST_JOB_FIRES:0 0 */3 * * *}
+    hex-aggregation: ${FOREST_JOB_HEX:0 0 2 * * *}
+    zone: ${FOREST_JOB_ZONE:Africa/Tunis}

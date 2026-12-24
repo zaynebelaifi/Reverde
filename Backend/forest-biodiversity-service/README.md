@@ -13,12 +13,19 @@ Purpose: manage forest zones, the species catalog, zone-species links, and biodi
 
 - Owner: Omar
 - Default port: 8081 (local stack with offset 10000: 18081)
-- Database: PostgreSQL `forest_db` on port 5432; Flyway owns the schema and demo data
+- Database: PostGIS `forest_db` on host port 5433; Flyway owns the production schema
+- Demo run without Docker: `./mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo` (H2, visibly labelled DEMO data)
 - Run from `Backend`: `./run-all.bat -InstallPython`
 - Direct Swagger UI: http://localhost:8081/swagger-ui.html
 - Gateway Swagger UI: http://localhost:18080/swagger-ui.html, select Forest & Biodiversity
 - Eureka dashboard: http://localhost:8761/
 - Eureka service name: forest-biodiversity-service
+
+## Map demo
+
+With the `demo` profile running, the map GeoJSON is available at
+`http://localhost:8081/api/v1/forest/map/hexes?res=5&metric=biodiversityScore`.
+The Angular client is `http://localhost:4200/#/forests`. Demo records are not real measurements.
 
 ## Domain endpoints
 

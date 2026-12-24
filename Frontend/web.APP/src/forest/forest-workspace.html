@@ -1,4 +1,5 @@
 <section class="fw-workspace">
+ <div id="forest-map-card"><app-forest-map [zones]="zones()" [focus]="mapFocus()"></app-forest-map></div>
  <div class="fw-heading"><div><div class="eyebrow">MS1 · FOREST &amp; BIODIVERSITY</div><h1>Know each place.<br><span>Protect what lives there.</span></h1><p>Manage forest zones, local species, and field observations in one connected record.</p></div><div class="fw-art" aria-hidden="true"><span>↟</span><small>TUNISIA · FORESTS</small></div></div>
  <div class="fw-summary"><div><strong>{{zones().length}}</strong><span>Forest zones</span></div><div><strong>{{species().length}}</strong><span>Species catalogued</span></div><div><strong>{{observations().length}}</strong><span>Observations logged</span></div><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button></div>
  @if (notice()) {<p class="fw-notice" role="status">✓ {{notice()}}</p>}
