@@ -30,4 +30,13 @@ class ForestBiodiversityTests {
             .andExpect(jsonPath("$.components.schemas.ServiceIdentity.properties.port.type").value("integer"))
             .andExpect(jsonPath("$.servers[0].url").value("http://localhost:18080/forests"));
     }
+
+    @Test void servesTheRealTunisiaBoundaryDataset() throws Exception {
+        mockMvc.perform(get("/api/v1/forest/map/boundaries"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.type").value("FeatureCollection"))
+            .andExpect(jsonPath("$.features.length()").value(24))
+            .andExpect(jsonPath("$.features[0].geometry.type").value("Polygon"))
+            .andExpect(jsonPath("$.source").isNotEmpty());
+    }
 }

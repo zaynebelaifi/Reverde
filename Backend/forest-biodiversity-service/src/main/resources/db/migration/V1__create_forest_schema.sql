@@ -14,6 +14,9 @@ CREATE TABLE species (
     common_name VARCHAR(120) NOT NULL,
     scientific_name VARCHAR(160) NOT NULL,
     type VARCHAR(60) NOT NULL,
+    source VARCHAR(80) NOT NULL DEFAULT 'DEMO',
+    source_id VARCHAR(160) NOT NULL DEFAULT 'demo-species',
+    license VARCHAR(240),
     CONSTRAINT uq_species_scientific_name UNIQUE (scientific_name)
 );
 

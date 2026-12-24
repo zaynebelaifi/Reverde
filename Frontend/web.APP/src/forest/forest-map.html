@@ -1,23 +1,26 @@
 <section class="forest-map" aria-label="Interactive Tunisia forest biodiversity map">
   <div class="map-toolbar">
-    <strong>Forest atlas</strong>
-    <div class="map-tabs" role="group" aria-label="Map geography">
-      <button [class.active]="mode()==='hex'" (click)="changeMode('hex')">Hexagons</button>
-      <button [class.active]="mode()==='gov'" (click)="changeMode('gov')">Governorates</button>
-      <button [class.active]="mode()==='del'" (click)="changeMode('del')">Delegations</button>
-    </div>
-    <label>Metric <select [value]="metric()" (change)="changeMetric($any($event.target).value)"><option value="biodiversityScore">Biodiversity score</option><option value="forestCoverPct">Forest cover</option><option value="observationCount">Observations</option></select></label>
-    <label>Filter <select [value]="percentile()" (change)="changePercentile($any($event.target).value)"><option value="all">All cells</option><option value="top20">Top 20%</option><option value="top10">Top 10%</option><option value="top5">Top 5%</option></select></label>
+    <strong>Forest atlas <small>24 governorates · live geometry</small></strong>
+    <div class="map-tabs" role="group" aria-label="Map geography"><button [class.active]="mode()==='hex'" (click)="changeMode('hex')">Cells</button><button [class.active]="mode()==='gov'" (click)="changeMode('gov')">Governorates</button><button [class.active]="mode()==='del'" (click)="changeMode('del')">Delegations</button></div>
+    <label>Base <select [value]="layer()" (change)="changeLayer($any($event.target).value)"><option value="terrain">Terrain</option><option value="standard">Standard</option><option value="satellite">Satellite</option></select></label>
+    <label>Metric <select [value]="metric()" (change)="changeMetric($any($event.target).value)"><option value="biodiversityScore">Biodiversity score</option><option value="forestCoverPct">Forest cover</option><option value="protectedAreaPct">Protected areas</option><option value="speciesRichness">Species richness</option><option value="threatenedSpeciesCount">Threatened species</option><option value="treeCoverLossHa">Tree cover loss</option><option value="firePressure">Fire pressure</option><option value="speciesAtRisk">Species at risk</option><option value="observationCount">Observations</option></select></label>
+    <label>Rank <select [value]="percentile()" (change)="changePercentile($any($event.target).value)"><option value="all">All</option><option value="top20">Top 20%</option><option value="top10">Top 10%</option><option value="top5">Top 5%</option></select></label>
     @if (demoData()) {<span class="demo-badge">DEMO DATA</span>}
   </div>
-  @if(error()){<p class="map-error" role="alert">{{error()}}. Start the forest service or use the demo profile.</p>}
-  <div class="map-heading"><span class="kicker">TUNISIA · FOREST BIODIVERSITY</span><h2>Living landscapes</h2><p>Explore the cells where forests hold the most life.</p></div>
-  <span class="map-compass">N</span><span class="map-coordinates">36.20° N&nbsp;&nbsp; 9.20° E</span>
-  <div class="map-stage"><svg viewBox="0 0 430 700" role="img" aria-label="Tunisia hexagonal forest map">
-    <path class="tunisia-outline" d="M165 24 245 10 292 72 278 160 325 244 300 340 350 430 315 520 250 615 165 665 115 575 128 470 95 385 126 290 105 205Z"/>
-    @for(feature of features();track feature.id){<polygon [attr.points]="points(feature)" [attr.fill]="fill(feature)" class="hex" [class.selected]="selected()?.id===feature.id" [attr.aria-label]="feature.properties.governorate + ' forest cell'" tabindex="0" (click)="select(feature)" (keydown.enter)="select(feature)"/>}
-  </svg></div>
+  @if(error()){<p class="map-error" role="alert">{{error()}}. Start PostgreSQL/PostGIS and the forest service with the production profile.</p>}
+  <div class="map-heading"><span class="kicker">TUNISIA · FOREST BIODIVERSITY</span><h2>Living landscapes</h2><p>Explore real administrative boundaries, habitats and field records.</p></div>
+  <div class="map-stage"><svg viewBox="0 0 430 700" role="img" aria-label="Real Tunisia governorate boundary map">
+    <rect class="sea" x="0" y="0" width="430" height="700" rx="18"/>
+    <text class="sea-label" x="210" y="112">MEDITERRANEAN SEA</text>
+    @for(boundary of boundaries();track boundary.properties.gouv_fr){ @for(ring of rings(boundary);track $index){<polygon [attr.points]="points(ring)" class="governorate" [class.active-boundary]="mode()!=='hex'"/>} }
+    @if(mode()==='hex'){ @for(feature of features();track feature.id){<polygon [attr.points]="points(feature.geometry.coordinates[0])" [attr.fill]="fill(feature)" class="hex" [class.selected]="selected()?.id===feature.id" [attr.aria-label]="feature.properties.governorate + ' biodiversity cell'" tabindex="0" (click)="select(feature)" (keydown.enter)="select(feature)"/>} }
+    @for(zone of zones;track zone.id){ @if(zone.latitude!==null && zone.longitude!==null){<g class="forest-pin" [class.selected-pin]="selectedZone()?.id===zone.id" tabindex="0" (click)="selectZone(zone)" (keydown.enter)="selectZone(zone)"><circle [attr.cx]="pointForZone(zone).x" [attr.cy]="pointForZone(zone).y" r="10"/><text [attr.x]="pointForZone(zone).x" [attr.y]="pointForZone(zone).y+5">🌲</text></g>} }
+    @for(species of liveSpecies();track species.key){ @if(species.latitude && species.longitude){<g class="live-species" [attr.transform]="'translate('+pointForSpecies(species).x+' '+pointForSpecies(species).y+')'"><circle r="5"/><text y="3">🦋</text></g>} }
+    @if(focusPoint();as p){<g class="focus-burst" [attr.transform]="'translate('+p.x+' '+p.y+')'"><circle r="30"/><text x="0" y="12">{{focus?.emoji}}</text><text class="focus-label" x="0" y="48">{{focus?.name}}</text></g>}
+  </svg><div class="map-coordinates">7.4°E — 11.7°E · 30.1°N — 37.7°N</div></div>
+  @if(selectedZone();as zone){<aside class="map-side" aria-live="polite"><div class="map-side-card"><button class="close" (click)="closeSelection()" aria-label="Close">×</button><span class="kicker">FOREST PIN</span><h3>🌲 {{zone.name}}</h3><p>{{zone.governorate}} · {{zone.latitude}}, {{zone.longitude}}</p><dl><dt>Location</dt><dd>Field record</dd><dt>Map status</dt><dd>Saved</dd></dl><small>Click a species or observation to animate its story back to this forest.</small></div></aside>}
   @if(selected();as item){<aside class="map-side" aria-live="polite"><div class="map-side-card"><button class="close" (click)="closeSelection()" aria-label="Close">×</button><span class="kicker">SELECTED CELL</span><h3>{{item.properties.governorate}}</h3><p>H3 {{item.id}}</p><dl><dt>Biodiversity</dt><dd>{{item.properties.biodiversityScore ?? 'Insufficient data'}}{{item.properties.biodiversityScore == null ? '' : ' / 100'}}</dd><dt>Forest cover</dt><dd>{{item.properties.forestCoverPct ?? 'Insufficient data'}}{{item.properties.forestCoverPct == null ? '' : '%'}}</dd><dt>Observations</dt><dd>{{item.properties.observationCount}}</dd></dl><small>Source: {{item.properties.source}}. Counts reflect sampling effort, not abundance.</small></div></aside>}
-  <div class="map-legend" aria-label="Map legend"><span>Lower</span><i class="low"></i><i class="mid"></i><i class="high"></i><span>Higher</span><em>Gray: insufficient data</em></div>
-  <div class="map-status">DATA STATUS · <strong>{{demoData() ? 'DEMO / LOCAL' : 'LIVE'}}</strong></div>
+  <div class="map-legend"><span>Lower</span><i class="low"></i><i class="mid"></i><i class="high"></i><span>Higher</span><em>Gray: insufficient data · © open boundary data</em></div>
+  <div class="map-status">DATA STATUS · <strong>{{demoData() ? 'DEMO METRICS / REAL BOUNDARIES' : 'LIVE'}}</strong></div>
+  <div class="live-species-strip"><span class="live-dot"></span><strong>{{liveSpecies().length}} live GBIF occurrences</strong><small>real Tunisia records · click a forest to explore local context</small></div>
 </section>
