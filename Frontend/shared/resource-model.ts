@@ -88,6 +88,16 @@ export function projectLabel(id: string | null | undefined, projects: Pick<Recov
   return projects.find(project => project.id === id)?.name ?? `Project ${id.slice(0, 8)}…`;
 }
 
+/**
+ * Why the project list could not be read from recovery-service, which accepts only signed-in officers and administrators.
+ * status is the HTTP status of the failed call (0 when nothing answered).
+ */
+export function projectsProblem(status: number, signedIn: boolean): string {
+  if (status === 401 || (status === 403 && !signedIn)) return 'Sign in as an officer or administrator to see the recovery projects.';
+  if (status === 403) return 'Your account cannot see the recovery projects. An officer or administrator role is required.';
+  return 'Recovery projects could not be loaded: recovery-service is not available.';
+}
+
 export function conditionLabel(condition: EquipmentCondition): string {
   return CONDITIONS.find(item => item.value === condition)?.label ?? condition;
 }

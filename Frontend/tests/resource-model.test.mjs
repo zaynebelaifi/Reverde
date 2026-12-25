@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clean, isAllocatable, problemMessage, projectLabel, stockLevel, toQuery, utilisation } from '../shared/resource-model.ts';
+import { clean, isAllocatable, problemMessage, projectLabel, projectsProblem, stockLevel, toQuery, utilisation } from '../shared/resource-model.ts';
 
 test('equipment filters become a query string without empty values', () => {
   assert.equal(toQuery({ name: ' pump ', categoryId: 2, condition: '', lowStock: false, page: 0, size: 8 }), '?name=pump&categoryId=2&page=0&size=8');
@@ -42,4 +42,11 @@ test('recovery projects are shown by name, or by the start of their UUID', () =>
   assert.equal(projectLabel('3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11', projects), 'Tabarka replanting');
   assert.equal(projectLabel('00000000-0000-0000-0000-000000000099', projects), 'Project 00000000…');
   assert.equal(projectLabel(null, projects), '—');
+});
+
+test('an unreadable project list says why: signed out, wrong role, or recovery-service down', () => {
+  assert.match(projectsProblem(401, false), /^Sign in/);
+  assert.match(projectsProblem(403, true), /officer or administrator role is required/);
+  assert.match(projectsProblem(503, true), /recovery-service is not available/);
+  assert.match(projectsProblem(0, false), /recovery-service is not available/);
 });

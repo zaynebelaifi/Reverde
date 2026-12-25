@@ -37,7 +37,7 @@ Paths below are the service paths. Through the gateway, prefix them with **`/res
 | GET | `/api/equipment/{id}/allocations` | Allocation history of one item |
 | GET | `/api/resource-allocations?equipmentId=&recoveryProjectId=&status=` | Paginated search |
 | POST | `/api/resource-allocations` | **Allocate** `{equipmentId, recoveryProjectId, quantity}` → 201 + `Location` |
-| GET | `/api/recovery-projects` | Recovery projects received through `RecoveryProjectCreated` events (empty until recovery-service publishes them) |
+| GET | `/api/recovery-projects` | Recovery projects received through `RecoveryProjectCreated` events published by recovery-service |
 | GET/PUT | `/api/resource-allocations/{id}` | Read / change an ACTIVE allocation (stock difference reserved or released) |
 | POST | `/api/resource-allocations/{id}/return` | Equipment came back → stock released |
 | POST | `/api/resource-allocations/{id}/cancel` | Cancel → stock released |
@@ -53,7 +53,7 @@ Behind the gateway, `Location` headers and Swagger server URLs point to `http://
 2. Lock the equipment row (`SELECT … FOR UPDATE`) so concurrent requests never allocate the same units.
 3. Check the condition and the available quantity (409 `Insufficient stock` with `available` / `requested`).
 4. Reserve the stock and insert the `ResourceAllocation` in the same transaction.
-5. After commit, publish **`ResourceAllocated`** (`reverde.events`, key `resource.allocated`), plus **`LowStockDetected`** (`resource.low-stock`) when an item crosses its threshold. The service also has a consumer ready for **`RecoveryProjectCreated`** (queue `resources.recovery-project-created`, read model `GET /api/recovery-projects`), for when recovery-service publishes it. Full contract: [`documentation/contracts/resource-recovery-contract.md`](../../documentation/contracts/resource-recovery-contract.md).
+5. After commit, publish **`ResourceAllocated`** (`reverde.events`, key `resource.allocated`), plus **`LowStockDetected`** (`resource.low-stock`) when an item crosses its threshold. The service also consumes **`RecoveryProjectCreated`** (queue `resources.recovery-project-created`, read model `GET /api/recovery-projects`), published by recovery-service when a project is created. The synchronous check sends a Keycloak service token (`RESOURCE_OAUTH_CLIENT_SECRET`, created by `Start-Reverde-Platform.ps1`). Full contract: [`documentation/contracts/resource-recovery-contract.md`](../../documentation/contracts/resource-recovery-contract.md).
 
 ## Clients
 
