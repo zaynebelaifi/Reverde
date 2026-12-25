@@ -43,7 +43,7 @@ Through the gateway the same endpoint is `GET http://localhost:18080/recovery/pr
 
 * When: in `POST /api/resource-allocations` and `PUT /api/resource-allocations/{id}`, **before** anything is saved,
   only if `recoveryProjectId` is given (an allocation may be unlinked).
-* How: `RecoveryProjectClient`, a `@LoadBalanced RestClient`. `http://recovery-service` is resolved by **Eureka**:
+* How: `RecoveryProjectClient` uses the **OpenFeign** client `RecoveryServiceApi`. The name `recovery-service` is resolved by **Eureka**:
   no host or port is written in the code. Timeouts: connect 2 s, read 3 s.
 * Type: `recoveryProjectId` is a **UUID**, the same type as `RecoveryProject.id` (`GenerationType.UUID`).
 
@@ -65,7 +65,7 @@ recovery-service checks a JWT on every business endpoint. Two kinds of callers e
 | Signed-in user (web / mobile) | User token of the `reverde-app` client | `OFFICER` everything except delete, `ADMIN` everything |
 
 `ServiceTokenProvider` requests the service token from Keycloak, keeps it until 30 s before it expires, and
-`RecoveryProjectClient` sends it as `Authorization: Bearer ...`. The secret is `RESOURCE_OAUTH_CLIENT_SECRET`, read from
+`RecoveryServiceApiConfig` adds it to each Feign call as `Authorization: Bearer ...`. The secret is `RESOURCE_OAUTH_CLIENT_SECRET`, read from
 `Backend/resource-service/.env` (not committed). `Start-Reverde-Platform.ps1` (or `run-all.bat`) creates the Keycloak
 client and this file when they are missing. Without the secret, or with Keycloak down and no cached token, an allocation
 linked to a project answers `503`; an allocation without project still works.
@@ -121,6 +121,6 @@ Invoke-RestMethod "$gw/resources/api/resource-allocations" -Method Post -Content
 
 | Test | Covers |
 |---|---|
-| `RecoveryProjectClientTest` | path `/projects/{uuid}` on `http://recovery-service`, 200 / 404 / 503, no call without project, switch off |
+| `RecoveryProjectClientTest` | Feign client `recovery-service`, path `/projects/{uuid}`, token header, 200 / 404, and 503 (5xx, refused token, timeout, service stopped, no token), no call without project, switch off |
 | `ResourceAllocationServiceTest` | the check runs before the stock is locked and saved; 404 and 503 stop the allocation |
 | `ResourceApiIntegrationTests` | allocation API with UUID project ids |

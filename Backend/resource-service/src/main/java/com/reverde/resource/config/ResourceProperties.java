@@ -5,19 +5,19 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Settings of the two integrations with recovery-service.
  *
- * @param recovery synchronous check of recovery projects through recovery-service (Eureka + REST)
+ * @param recovery synchronous check of recovery projects through recovery-service (Eureka + OpenFeign)
  * @param events   asynchronous events through RabbitMQ (publish ResourceAllocated, consume RecoveryProjectCreated)
  */
 @ConfigurationProperties(prefix = "reverde")
 public record ResourceProperties(Recovery recovery, Events events) {
 
     public ResourceProperties {
-        recovery = recovery == null ? new Recovery(true, "http://recovery-service") : recovery;
+        recovery = recovery == null ? new Recovery(true) : recovery;
         events = events == null ? new Events(true, null, null, null, null, null) : events;
     }
 
-    /** @param baseUrl logical URL resolved by the Eureka load balancer, e.g. http://recovery-service */
-    public record Recovery(boolean validationEnabled, String baseUrl) { }
+    /** @param validationEnabled false accepts any project id without calling recovery-service */
+    public record Recovery(boolean validationEnabled) { }
 
     /**
      * @param exchange                 shared topic exchange, declared by every producer

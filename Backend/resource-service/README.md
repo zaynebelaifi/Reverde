@@ -49,7 +49,7 @@ Behind the gateway, `Location` headers and Swagger server URLs point to `http://
 
 ## Allocation workflow (diagrams 15 and 16)
 
-1. Check the recovery project with `GET http://recovery-service/projects/{id}` (UUID), a synchronous REST call through Eureka with a `@LoadBalanced` `RestClient` (2 s / 3 s timeouts). Unknown project → `404`, recovery-service down → `503`. Switch: `RECOVERY_VALIDATION_ENABLED` (default `true`).
+1. Check the recovery project with `GET http://recovery-service/projects/{id}` (UUID), a synchronous REST call through Eureka with an **OpenFeign** client, `RecoveryServiceApi` (2 s / 3 s timeouts). Unknown project → `404`, recovery-service down → `503`. Switch: `RECOVERY_VALIDATION_ENABLED` (default `true`).
 2. Lock the equipment row (`SELECT … FOR UPDATE`) so concurrent requests never allocate the same units.
 3. Check the condition and the available quantity (409 `Insufficient stock` with `available` / `requested`).
 4. Reserve the stock and insert the `ResourceAllocation` in the same transaction.
