@@ -3,6 +3,7 @@ package com.reverde.firerisk.service;
 import com.reverde.firerisk.dto.WeatherRecordRequest;
 import com.reverde.firerisk.dto.WeatherRecordResponse;
 import com.reverde.firerisk.entity.WeatherRecord;
+import com.reverde.firerisk.repository.RiskAssessmentRepository;
 import com.reverde.firerisk.repository.WeatherRecordRepository;
 import java.util.List;
 import java.util.Objects;
@@ -16,10 +17,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class WeatherRecordService {
     private final WeatherRecordRepository repository;
     private final ForestZoneLookupService forestZones;
+    private final RiskAssessmentRepository assessments;
 
-    public WeatherRecordService(WeatherRecordRepository repository, ForestZoneLookupService forestZones) {
+    public WeatherRecordService(WeatherRecordRepository repository, ForestZoneLookupService forestZones,
+            RiskAssessmentRepository assessments) {
         this.repository = repository;
         this.forestZones = forestZones;
+        this.assessments = assessments;
     }
 
     public WeatherRecordResponse create(WeatherRecordRequest request) {
@@ -46,7 +50,13 @@ public class WeatherRecordService {
     }
 
     public void delete(Long id) {
-        repository.delete(findEntity(id));
+        WeatherRecord record = findEntity(id);
+        long used = assessments.countByWeatherRecordId(id);
+        if (used > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This weather record is used by " + used
+                    + " risk assessment" + (used == 1 ? "" : "s") + ". Delete them first.");
+        }
+        repository.delete(record);
     }
 
     private WeatherRecord findEntity(Long id) {

@@ -1,11 +1,13 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { FireRiskApi, FireRiskError } from '../../../shared/fire-risk-api';
+import { AuthSession, ROLE_LABELS } from '../../../shared/auth-session';
+import { LoginPanel } from '../../../shared/login-panel';
 import { ForestApi } from '../../../shared/forest-api';
 import { ForestZone } from '../../../shared/forest-model';
 import {
-  RISK_LEVELS, RiskAssessment, RiskAssessmentRequest, RiskLevel, RiskThreshold, RiskThresholdRequest,
+  RISK_LEVELS, RiskAssessment, RiskAssessmentRequest, RiskLevel, RiskSource, RiskThreshold, RiskThresholdRequest,
   WeatherRecord, WeatherRecordRequest
 } from '../../../shared/fire-risk-model';
 
@@ -15,13 +17,16 @@ type FormTab = Exclude<Tab, 'dashboard'>;
 @Component({
   selector: 'app-fire-risk-workspace',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LoginPanel],
   templateUrl: './fire-risk-workspace.html',
   styleUrl: './fire-risk-workspace.css'
 })
-export class FireRiskWorkspace implements OnInit {
+export class FireRiskWorkspace {
   private readonly api = inject(FireRiskApi);
   private readonly forest = inject(ForestApi);
+  /** Reporters view; officers and admins enter weather and risk data; only admins change thresholds. */
+  readonly auth = inject(AuthSession);
+  readonly roleLabels = ROLE_LABELS;
   readonly riskLevels = RISK_LEVELS;
   readonly tabs: { id: Tab; label: string }[] = [
     { id: 'dashboard', label: 'Dashboard' }, { id: 'assessments', label: 'Risk assessments' },
@@ -57,7 +62,9 @@ export class FireRiskWorkspace implements OnInit {
   weatherForm: WeatherRecordRequest = this.emptyWeather();
   thresholdForm: RiskThresholdRequest = { riskLevel: 'LOW', minimumScore: 0, maximumScore: 25 };
 
-  async ngOnInit() { await this.refresh(); }
+  constructor() {
+    effect(() => { if (this.auth.user()) untracked(() => { void this.refresh(); }); });
+  }
 
   async open(tab: Tab) {
     this.tab.set(tab);
@@ -92,6 +99,10 @@ export class FireRiskWorkspace implements OnInit {
       this.zones.set([]);
       this.zonesError.set('Forest zones could not be loaded. Check that the Biodiversity service is running.');
     }
+  }
+
+  sourceLabel(source: RiskSource) {
+    return source === 'ANALYTICS' ? 'Calculated · Analytics' : source === 'RULES' ? 'Calculated · local rules' : 'Manual · officer';
   }
 
   zoneName(id: number | null) {
@@ -133,7 +144,9 @@ export class FireRiskWorkspace implements OnInit {
   }
 
   async saveAssessment() {
-    const body = { ...this.assessmentForm, forestZoneId: Number(this.assessmentForm.forestZoneId), assessedAt: this.toInstant(this.assessmentForm.assessedAt),
+    // The risk level is not sent: the server calculates it from the score and the thresholds.
+    const { riskLevel: _calculatedByTheServer, ...form } = this.assessmentForm;
+    const body = { ...form, forestZoneId: Number(this.assessmentForm.forestZoneId), assessedAt: this.toInstant(this.assessmentForm.assessedAt),
       weatherRecordId: this.assessmentForm.weatherRecordId ? Number(this.assessmentForm.weatherRecordId) : null };
     const id = this.editingId();
     await this.submit(id === null ? this.api.createAssessment(body) : this.api.updateAssessment(id, body), 'Risk assessment saved.');

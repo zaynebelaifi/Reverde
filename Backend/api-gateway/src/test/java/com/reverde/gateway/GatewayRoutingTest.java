@@ -173,9 +173,22 @@ class GatewayRoutingTest {
             .exchange().expectBody().jsonPath("$.userRole").isEqualTo("ADMIN");
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + token("New", "offline_access"))
             .exchange().expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
-        for (String open : List.of("/forests/api/forest-zones", "/fire-risk/risk-assessments", "/recovery/hello")) {
+        for (String open : List.of("/forests/api/forest-zones", "/fire-risk/hello", "/recovery/hello")) {
             client.get().uri(open).exchange().expectStatus().isOk();
         }
+    }
+
+    @Test void fireRiskRoutesNeedALoginButTheirStatusAndDocsDoNot() {
+        client.get().uri("/fire-risk/risk-assessments").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/fire-risk/weather-records").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/fire-risk/risk-assessments").header("Authorization", "Bearer not-a-token")
+            .exchange().expectStatus().isUnauthorized();
+        client.get().uri("/fire-risk/hello").exchange().expectStatus().isOk();
+        client.get().uri("/fire-risk/v3/api-docs").exchange().expectStatus().isOk();
+        client.get().uri("/fire-risk/risk-assessments").header("Authorization", "Bearer " + token("Sami", "REPORTER"))
+            .exchange().expectStatus().isOk().expectBody()
+            .jsonPath("$.path").isEqualTo("/risk-assessments")
+            .jsonPath("$.userId").isEqualTo(USER).jsonPath("$.userRole").isEqualTo("REPORTER");
     }
 
     @Test void clientsCannotSendTheirOwnUserHeaders() {

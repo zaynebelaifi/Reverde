@@ -51,9 +51,11 @@ export class FireRiskApi {
 
   private statusMessage(status: number) {
     if (status === 0) return 'Gateway unreachable. Check its address and allowed client origin.';
+    if (status === 401) return 'Please sign in again.';
+    if (status === 403) return 'Your role cannot do this. Weather and risk data need an officer; thresholds need an administrator.';
     if (status === 400) return 'The request was rejected. Choose a forest zone and check every field.';
     if (status === 404) return 'The Fire Risk endpoint or the selected record was not found.';
-    if (status === 409) return 'A threshold already exists for this risk level.';
+    if (status === 409) return 'This conflicts with existing data: a threshold for this level may already exist, or the record is still used by another one.';
     if (status === 503) return 'No Fire Risk instance is available. Check that the service is registered in Eureka.';
     return `Fire Risk request failed (HTTP ${status}).`;
   }

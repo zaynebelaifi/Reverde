@@ -11,9 +11,10 @@ import { FieldResources } from './resources/field-resources';
 import { FieldIncidents } from './incidents/field-incidents';
 import { FieldForest } from './forest/field-forest';
 import { FieldVolunteers } from './volunteers/field-volunteers';
-const WORKSPACES: Record<string,string> = { 'resource-service':'resources', 'incident-service':'incidents', 'forest-biodiversity-service':'forest', 'volunteer-service':'volunteers' };
+import { FieldFireRisk } from './fire-risk/field-fire-risk';
+const WORKSPACES: Record<string,string> = { 'resource-service':'resources', 'incident-service':'incidents', 'forest-biodiversity-service':'forest', 'volunteer-service':'volunteers', 'fire-risk-service':'fire-risk' };
 @Component({selector:'app-root',standalone:true,
- imports:[CommonModule,FormsModule,IonApp,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonCard,IonCardContent,IonInput,IonFooter,FieldResources,FieldIncidents,FieldForest,FieldVolunteers],
+ imports:[CommonModule,FormsModule,IonApp,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonCard,IonCardContent,IonInput,IonFooter,FieldResources,FieldIncidents,FieldForest,FieldVolunteers,FieldFireRisk],
  templateUrl:'./app.html'})
 class App implements OnInit {
  readonly api=inject(GatewayApi);
@@ -25,8 +26,9 @@ class App implements OnInit {
   const native=Capacitor.isNativePlatform();
   const fallback=native?(Capacitor.getPlatform()==='android'?'http://10.0.2.2:18080':'http://localhost:18080'):'';
   await this.api.configure(fallback);this.address=this.api.base();
-  // Back from the Keycloak sign-in page: reopen the incidents screen the user signed in from.
-  if(this.auth.takeReturn()==='incidents')this.tab.set('incidents');
+  // Back from the Keycloak sign-in page: reopen the screen the user signed in from.
+  const back=this.auth.takeReturn();
+  if(back==='incidents'||back==='fire-risk')this.tab.set(back);
  }
  save(){this.api.setBase(this.address);}
  inspect(module:ModuleInfo){this.selected.set(module);if(this.hasWorkspace(module)){this.openWorkspace(module);}else{this.api.probe(module);}}

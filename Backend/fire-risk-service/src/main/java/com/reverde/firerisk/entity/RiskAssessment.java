@@ -23,6 +23,10 @@ public class RiskAssessment {
     @Column(name = "assessed_at", nullable = false)
     private Instant assessedAt;
 
+    // The default fills the rows that existed before this column was added.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, columnDefinition = "varchar(20) default 'MANUAL' not null")
+    private RiskAssessmentSource source = RiskAssessmentSource.MANUAL;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "weather_record_id")
     private WeatherRecord weatherRecord;
@@ -38,6 +42,8 @@ public class RiskAssessment {
     public void setRiskLevel(RiskLevel riskLevel) { this.riskLevel = riskLevel; }
     public Instant getAssessedAt() { return assessedAt; }
     public void setAssessedAt(Instant assessedAt) { this.assessedAt = assessedAt; }
+    public RiskAssessmentSource getSource() { return source; }
+    public void setSource(RiskAssessmentSource source) { this.source = source; }
     public WeatherRecord getWeatherRecord() { return weatherRecord; }
     public void setWeatherRecord(WeatherRecord weatherRecord) { this.weatherRecord = weatherRecord; }
 }
