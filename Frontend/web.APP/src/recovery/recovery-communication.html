@@ -1,0 +1,88 @@
+<section class="monitor" aria-label="Recovery service communication">
+  <header class="monitor-head">
+    <div class="monitor-title">
+      <span class="monitor-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <div><span class="eyebrow">INTEGRATION MONITOR</span><h2>Service communication</h2>
+        <p>Track incoming incident notifications and outgoing Recovery events.</p></div>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="refresh" (click)="refresh()" [disabled]="inboxLoading() || outboxLoading()">Refresh</button>
+      <button type="button" class="toggle" (click)="expanded.set(!expanded())"
+        [attr.aria-expanded]="expanded()" aria-controls="recovery-communication-activity">
+        {{expanded() ? 'Hide activity' : 'View activity'}} <span aria-hidden="true" class="chevron" [class.up]="expanded()"></span>
+      </button>
+    </div>
+  </header>
+
+  <div class="totals" aria-live="polite">
+    <span><i class="dot incoming"></i>Received <strong>{{inbox()?.totalElements ?? '—'}}</strong></span>
+    <span><i class="dot outgoing"></i>Outgoing <strong>{{outbox()?.totalElements ?? '—'}}</strong></span>
+    @if (inboxError() || outboxError()) {<span class="warning">Some activity is unavailable</span>}
+  </div>
+
+  <div id="recovery-communication-activity" [hidden]="!expanded()">
+    <div class="cards">
+      <article class="card" aria-label="Verified incident notifications">
+        <header class="card-head"><div><span class="eyebrow">INCOMING · INCIDENT</span><h3>Verified notifications</h3></div></header>
+        @if (inboxLoading()) {<p class="state" role="status">Loading notifications…</p>}
+        @else if (inboxError()) {<p class="state error" role="alert">{{inboxError()}} <button type="button" (click)="loadInbox()">Retry</button></p>}
+        @else if (inbox(); as data) {
+          <div class="entries">
+            @for (item of data.content; track item.id) {
+              <details class="entry">
+                <summary><span class="entry-main"><strong>Incident #{{item.incidentId}}</strong>
+                  <small>Zone {{item.forestZoneId}} · Received {{item.receivedAt | date:'medium'}}</small></span>
+                  <span class="badge">Received</span><span class="row-chevron" aria-hidden="true"></span></summary>
+                <div class="entry-detail"><span>Fire date <b>{{item.fireDate | date:'mediumDate':'UTC'}}</b></span>
+                  <span>Verified <b>{{item.verifiedAt | date:'medium'}}</b></span>
+                  <span>Event ID <b class="identifier">{{item.eventId}}</b></span></div>
+              </details>
+            } @empty {<p class="state">No verified incident notifications received yet.</p>}
+          </div>
+          @if (data.totalElements > 0) {
+            <nav class="pager" aria-label="Incident notification pages">
+              <span>{{data.page * data.size + 1}}–{{data.page * data.size + data.content.length}} of {{data.totalElements}}</span>
+              <div><button type="button" (click)="loadInbox(data.page - 1)" [disabled]="!data.hasPrevious">Previous</button>
+                <button type="button" (click)="loadInbox(data.page + 1)" [disabled]="!data.hasNext">Next</button></div>
+            </nav>
+          }
+        }
+      </article>
+
+      <article class="card" aria-label="Recovery event publication">
+        <header class="card-head"><div><span class="eyebrow">OUTGOING · RABBITMQ</span><h3>Event publication</h3></div></header>
+        <p class="hint">Published indicates broker confirmation. Consumer processing is tracked separately.</p>
+        @if (outboxLoading()) {<p class="state" role="status">Loading outgoing events…</p>}
+        @else if (outboxError()) {<p class="state error" role="alert">{{outboxError()}} <button type="button" (click)="loadOutbox()">Retry</button></p>}
+        @else if (outbox(); as data) {
+          <div class="entries">
+            @for (event of data.content; track event.eventId) {
+              <details class="entry">
+                <summary><span class="entry-main"><strong>{{eventLabel(event.eventType)}}</strong>
+                  <small>Created {{event.createdAt | date:'medium'}}</small></span>
+                  <span class="badge" [class.pending]="event.status === 'PENDING'">{{event.status === 'PUBLISHED' ? 'Published' : 'Pending'}}</span>
+                  <span class="row-chevron" aria-hidden="true"></span></summary>
+                <div class="entry-detail">
+                  @if (event.publishedAt) {<span>Published <b>{{event.publishedAt | date:'medium'}}</b></span>}
+                  @if (event.nextAttemptAt) {<span>Next attempt <b>{{event.nextAttemptAt | date:'medium'}}</b></span>}
+                  <span>Retries <b>{{event.retryCount}}</b></span>
+                  <span>Routing key <b class="identifier">{{event.routingKey}}</b></span>
+                  <span>Event ID <b class="identifier">{{event.eventId}}</b></span>
+                </div>
+              </details>
+            } @empty {<p class="state">No outgoing Recovery events recorded yet.</p>}
+          </div>
+          @if (data.totalElements > 0) {
+            <nav class="pager" aria-label="Outgoing event pages">
+              <span>{{data.page * data.size + 1}}–{{data.page * data.size + data.content.length}} of {{data.totalElements}}</span>
+              <div><button type="button" (click)="loadOutbox(data.page - 1)" [disabled]="!data.hasPrevious">Previous</button>
+                <button type="button" (click)="loadOutbox(data.page + 1)" [disabled]="!data.hasNext">Next</button></div>
+            </nav>
+          }
+        }
+      </article>
+    </div>
+  </div>
+</section>

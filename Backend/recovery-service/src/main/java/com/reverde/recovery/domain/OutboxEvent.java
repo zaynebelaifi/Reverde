@@ -66,6 +66,10 @@ public class OutboxEvent {
     public String getRoutingKey() { return routingKey; }
     public String getPayload() { return payload; }
     public int getAttemptCount() { return attemptCount; }
+    public String getStatus() { return status; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getPublishedAt() { return publishedAt; }
+    public Instant getNextAttemptAt() { return nextAttemptAt; }
 
     public void markPublished(Instant at) {
         status = "PUBLISHED";
