@@ -132,13 +132,17 @@ outage does not mark volunteer-service DOWN in Eureka.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET, POST | `/api/volunteers` | List / create a volunteer |
-| GET, PUT, DELETE | `/api/volunteers/{id}` | Read / update / delete a volunteer without registrations |
-| GET, POST | `/api/activities` | List (filter `recoveryProjectId`) / create; project checked with recovery-service |
-| GET, PUT, DELETE | `/api/activities/{id}` | Read / update (project checked again) / delete without registrations |
-| GET, POST | `/api/registrations` | List (filter `volunteerId`, `activityId`) / register; publishes `VolunteerRegistered` |
-| PUT, DELETE | `/api/registrations/{id}` | Mark attendance / cancel |
-| GET | `/api/recovery-projects` | Projects received through `RecoveryProjectCreated` |
+| GET, POST | `/api/volunteers/me` | Read or create the current volunteer profile and activate the Keycloak VOLUNTEER role |
+| GET, POST | `/api/registrations/me` | Read own enrollments / enroll using `{activityId}` |
+| DELETE | `/api/registrations/me/{id}` | Cancel the current volunteer's own enrollment |
+| GET | `/api/activities` | List activities with location, capacity and live enrollment counts |
+| GET | `/api/activities/{id}` | Read one activity and its current capacity |
+| GET, POST | `/api/volunteers` | Officer-only list / create volunteer profiles |
+| GET, PUT, DELETE | `/api/volunteers/{id}` | Officer-only profile management |
+| POST, PUT, DELETE | `/api/activities`, `/api/activities/{id}` | Officer-only activity management; linked projects checked with recovery-service |
+| GET, POST | `/api/registrations` | Officer-only list / register; publishes `VolunteerRegistered` |
+| PUT, DELETE | `/api/registrations/{id}` | Officer-only attendance update / cancellation |
+| GET | `/api/recovery-projects` | Projects received through `RecoveryProjectCreated`; consumed project read model |
 | GET | `/hello` | Service identity |
 
 ### recovery-service (gateway prefix `/recovery`, owned by MS4, unchanged)

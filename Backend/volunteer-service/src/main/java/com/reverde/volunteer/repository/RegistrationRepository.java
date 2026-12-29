@@ -10,6 +10,7 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
     boolean existsByVolunteer_IdAndActivity_Id(Long volunteerId, Long activityId);
     boolean existsByVolunteer_Id(Long volunteerId);
     boolean existsByActivity_Id(Long activityId);
+    long countByActivity_Id(Long activityId);
     @Query("select r from Registration r where (:volunteerId is null or r.volunteer.id = :volunteerId) "
         + "and (:activityId is null or r.activity.id = :activityId) order by r.id desc")
     List<Registration> search(@Param("volunteerId") Long volunteerId, @Param("activityId") Long activityId);

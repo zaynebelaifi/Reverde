@@ -1,6 +1,6 @@
 # Volunteer Service
 
-Purpose: manage volunteer profiles, field activities, registrations, and attendance.
+Purpose: support volunteer self-service enrollment while preserving the officer coordination workspace.
 
 - Owner: Chebbi
 - Default port: 8085 (local stack with offset 10000: 18085)
@@ -18,16 +18,30 @@ All browser/mobile requests go through Gateway prefix `/volunteers`, which route
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET, POST | `/api/volunteers` | List/create a volunteer profile |
-| GET, PUT, DELETE | `/api/volunteers/{id}` | Read/update/delete a profile without registrations |
-| GET, POST | `/api/activities` | List/create activities, optionally linked to a recovery project (UUID, checked with recovery-service) |
-| GET, PUT, DELETE | `/api/activities/{id}` | Read/update/delete an activity without registrations |
-| GET, POST | `/api/registrations` | List/register volunteers; duplicate pairs return 409 |
-| PUT, DELETE | `/api/registrations/{id}` | Mark attendance or cancel a registration |
+| GET, POST | `/api/volunteers/me` | Get or create the signed-in volunteer profile; joining grants the VOLUNTEER Keycloak role |
+| GET, POST | `/api/registrations/me` | List own enrollments / enroll using only an activity id |
+| DELETE | `/api/registrations/me/{id}` | Cancel an enrollment owned by the signed-in volunteer |
+| GET | `/api/activities` | List activities with location, capacity, enrolled and remaining counts |
+| GET | `/api/activities/{id}` | Read one activity and its current availability |
+| GET, POST | `/api/volunteers` | Officer-only list/create volunteer profiles |
+| GET, PUT, DELETE | `/api/volunteers/{id}` | Officer-only profile management |
+| POST, PUT, DELETE | `/api/activities`, `/api/activities/{id}` | Officer-only activity management; project links are checked with recovery-service |
+| GET, POST | `/api/registrations` | Officer-only registration list/create; duplicate or full activity returns 409 |
+| PUT, DELETE | `/api/registrations/{id}` | Officer-only attendance update or registration cancellation |
 | GET | `/api/recovery-projects` | Recovery projects received from recovery-service through RabbitMQ |
 
-For example, `POST http://localhost:18080/volunteers/api/registrations` with
-`{"volunteerId":1,"activityId":1}` returns 201 and a `Location` header.
+For example, a volunteer enrolls with `POST http://localhost:18080/volunteers/api/registrations/me` and
+`{"activityId":1}`. The backend gets the volunteer identity from the Gateway-verified Keycloak subject, so a client
+cannot enroll as another volunteer by changing a `volunteerId`.
+
+All `/volunteers/api/**` routes require a Keycloak token at the Gateway. Officer-only writes and volunteer self-service
+are checked again using the sanitized `X-User-*` identity headers. The VOLUNTEER role is granted after a signed-in
+REPORTER chooses **Join the volunteer team**. The user signs in again to receive a token containing the new role.
+
+Activities store a location and positive capacity. Enrollment locks the activity row, checks for a duplicate and checks
+the remaining places inside one transaction. A database unique constraint also prevents duplicate volunteer/activity
+pairs. Concurrent enrollments therefore cannot exceed capacity. Cancelling an enrollment releases its place. Existing
+activities are migrated with “Location to be confirmed” and capacity 20.
 
 ## Integration with recovery-service (MS4)
 
@@ -44,9 +58,15 @@ recovery-service is used as it is; nothing was changed in it for this integratio
     only once the transaction is committed;
   - consumes `RecoveryProjectCreated` (key `recovery.project.created`) from `volunteers.recovery-project-created`,
     deduplicated by `eventId`, invalid messages go to `volunteers.recovery-project-created.dlq`. Switch: `VOLUNTEER_EVENTS_ENABLED`.
-- The web and mobile forms list projects by name from recovery-service (`GET /recovery/projects` through the gateway).
+- The officer planner can look up recovery projects synchronously for validation. The volunteer portal reads its project
+  list from `/api/recovery-projects`, the local read model updated by the asynchronous `RecoveryProjectCreated` consumer.
+  Enrollments and remaining places are read from the volunteer service after each action.
 
-JWT enforcement is not enabled in this increment.
+## Verification
+
+From this directory, run `./mvnw test` (or `.\mvnw.cmd test` in PowerShell). Tests cover the existing recovery
+integration, project-event deduplication, Keycloak identity linking, self-enrollment/cancellation, role restrictions,
+duplicate/full enrollment and concurrent requests against a one-place activity.
 
 For the combined local project, initialize the shared server using
 `Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its

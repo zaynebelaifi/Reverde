@@ -1,0 +1,62 @@
+@if (!auth.user()) {
+  <app-login-panel purpose="join recovery activities and manage your own enrollments." eyebrow="VOLUNTEER PORTAL · REVERDE"
+    note="Create an account here, then choose Join the volunteer team to activate your volunteer access."></app-login-panel>
+} @else if (auth.user()?.role === 'REPORTER') {
+  <section class="volunteer-join" aria-labelledby="join-title">
+    <div class="eyebrow">VOLUNTEER PORTAL · REVERDE</div>
+    <h1 id="join-title">Join the volunteer team</h1>
+    <p>Use your ReVerde account to browse recovery projects and enroll in field activities. Your account will keep its existing access and gain the VOLUNTEER role.</p>
+    @if (error()) {<div class="vp-alert" role="alert">{{error()}}</div>}
+    <label>Availability
+      <select [ngModel]="availability()" (ngModelChange)="availability.set($event)">
+        @for (option of availabilityOptions; track option) {<option [value]="option">{{availabilityLabel(option)}}</option>}
+      </select>
+    </label>
+    <button class="primary" (click)="join()" [disabled]="joining()">{{joining() ? 'Setting up your account…' : 'Join the volunteer team'}}</button>
+  </section>
+} @else {
+  <section class="volunteer-portal" aria-label="Volunteer dashboard">
+    <header class="vp-head">
+      <div><div class="eyebrow">VOLUNTEER PORTAL · RECOVERY FIELDWORK</div><h1>Welcome, {{profile()?.name || auth.user()?.name}}</h1>
+        <p>Find a recovery activity, check the remaining places, and manage your enrollments.</p></div>
+      <div class="vp-account"><span>{{auth.user()?.email}}</span><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="secondary" (click)="auth.logout()">Sign out</button></div>
+    </header>
+    @if (error()) {<div class="vp-alert" role="alert">{{error()}}</div>}
+    @if (notice()) {<div class="vp-notice" role="status">{{notice()}}</div>}
+    @if (loading() && !profile()) {<div class="vp-empty">Loading your activities…</div>} @else {
+      <section class="vp-panel vp-my-enrollments">
+        <div class="vp-panel-head"><div><div class="eyebrow">YOUR PLAN</div><h2>My enrollments</h2></div><span class="vp-count">{{registrations().length}} registered</span></div>
+        @if (registrations().length) {<div class="vp-enrollment-list">@for (item of registrations(); track item.id) {
+          <article class="vp-enrollment"><div class="vp-enrollment-copy"><strong>{{item.activityName}}</strong><span>{{item.activityDate | date:'EEEE, MMMM d, y'}} · {{item.recoveryProjectId ? 'Recovery project activity' : 'General activity'}}</span></div>
+            <span class="vp-status" [class.attended]="item.attended">{{item.attended ? 'Attended' : 'Enrolled'}}</span>
+            @if (!item.attended) {<button class="vp-cancel" (click)="cancel(item)" [disabled]="savingActivity() === item.activityId">{{savingActivity() === item.activityId ? 'Working…' : 'Cancel enrollment'}}</button>}
+          </article>
+        }</div>} @else {<p class="vp-empty-inline">You haven’t enrolled in an activity yet.</p>}
+      </section>
+
+      <section class="vp-section" aria-labelledby="projects-title">
+        <div class="vp-section-head"><div><div class="eyebrow">RECOVERY WORK</div><h2 id="projects-title">Available projects</h2><p>Projects appear here after the recovery service announces them to Volunteer Coordination.</p></div><span class="vp-count">{{projects().length}} projects</span></div>
+        @if (projects().length) {<div class="vp-project-grid">@for (project of projects(); track project.id) {
+          <article class="vp-project-card"><header><div><span class="eyebrow">RECOVERY PROJECT</span><h3>{{project.name}}</h3></div><span class="vp-project-mark">↟</span></header>
+            @if (project.incidentId) {<p class="vp-project-meta">Linked incident · {{project.incidentId}}</p>}
+            <p class="vp-project-meta">Added {{project.announcedAt | date:'mediumDate'}}</p>
+            <div class="vp-activities">@for (item of activitiesFor(project.id); track item.id) {
+              <article class="vp-activity"><div class="vp-activity-top"><div><h4>{{item.name}}</h4><p>{{item.date | date:'EEEE, MMMM d, y'}}</p></div><span class="vp-capacity" [class.full]="item.remainingPlaces === 0">{{item.enrolledCount}} / {{item.capacity}}</span></div>
+                <div class="vp-activity-meta"><span>⌖ {{item.location}}</span><span>{{item.remainingPlaces ? remainingLabel(item) : 'Full'}}</span></div>
+                @if (enrollment(item.id); as registered) {<button class="vp-enrolled" disabled>{{registered.attended ? 'Attended' : 'You’re enrolled'}}</button>}
+                @else {<button class="primary vp-enroll" (click)="enroll(item)" [disabled]="item.remainingPlaces === 0 || savingActivity() === item.id">{{savingActivity() === item.id ? 'Enrolling…' : item.remainingPlaces === 0 ? 'Activity full' : 'Enroll'}}</button>}
+              </article>
+            } @empty {<p class="vp-empty-inline">No activities have been scheduled for this project yet.</p>}</div>
+          </article>
+        }</div>} @else {<div class="vp-empty">No recovery project announcements have arrived yet. Use Refresh to check again.</div>}
+      </section>
+
+      @if (generalActivities().length) {<section class="vp-section"><div class="vp-section-head"><div><div class="eyebrow">OPEN FIELDWORK</div><h2>Other activities</h2></div></div><div class="vp-project-grid">@for (item of generalActivities(); track item.id) {
+        <article class="vp-project-card vp-general-card"><span class="eyebrow">GENERAL ACTIVITY</span><h3>{{item.name}}</h3><p class="vp-project-meta">{{item.date | date:'EEEE, MMMM d, y'}} · {{item.location}}</p><div class="vp-activity-meta"><span>{{item.enrolledCount}} / {{item.capacity}} enrolled</span><span>{{item.remainingPlaces ? remainingLabel(item) : 'Full'}}</span></div>
+          @if (enrollment(item.id); as registered) {<button class="vp-enrolled" disabled>{{registered.attended ? 'Attended' : 'You’re enrolled'}}</button>}
+          @else {<button class="primary vp-enroll" (click)="enroll(item)" [disabled]="item.remainingPlaces === 0 || savingActivity() === item.id">{{savingActivity() === item.id ? 'Enrolling…' : item.remainingPlaces === 0 ? 'Activity full' : 'Enroll'}}</button>}
+        </article>
+      }</div></section>}
+    }
+  </section>
+}

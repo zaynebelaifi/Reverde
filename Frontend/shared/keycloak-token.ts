@@ -1,5 +1,5 @@
 /** Keycloak token helpers without Angular, so they run in plain Node tests too. */
-export type UserRole = 'REPORTER' | 'OFFICER' | 'ADMIN';
+export type UserRole = 'REPORTER' | 'VOLUNTEER' | 'OFFICER' | 'ADMIN';
 export interface AuthUser { id: string; name: string; email: string; role: UserRole; }
 export interface StoredSession {
   accessToken: string; refreshToken: string; idToken: string;
@@ -13,10 +13,10 @@ export const KEYCLOAK_CLIENT = 'reverde-app';
 export const STORAGE_KEY = 'reverde.session';
 export const PENDING_KEY = 'reverde.login';
 /** Gateway routes that may need the login token; the gateway controls public reads and protected writes. */
-export const TOKEN_PATHS = /^\/(incidents|recovery|fire-risk|forests)\//;
-export const ROLE_ORDER: UserRole[] = ['ADMIN', 'OFFICER', 'REPORTER'];
+export const TOKEN_PATHS = /^\/(incidents|recovery|fire-risk|forests|volunteers)\//;
+export const ROLE_ORDER: UserRole[] = ['ADMIN', 'OFFICER', 'VOLUNTEER', 'REPORTER'];
 
-export const ROLE_LABELS: Record<UserRole, string> = { REPORTER: 'Reporter', OFFICER: 'Officer', ADMIN: 'Administrator' };
+export const ROLE_LABELS: Record<UserRole, string> = { REPORTER: 'Reporter', VOLUNTEER: 'Volunteer', OFFICER: 'Officer', ADMIN: 'Administrator' };
 
 /** The claims of a JWT, without checking it (the gateway checks the signature; the app only reads who is signed in). */
 export function jwtClaims(token: string): Record<string, unknown> | null {

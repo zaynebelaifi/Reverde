@@ -21,7 +21,8 @@ Stop IDE instances through IntelliJ. All seven services register with Eureka.
 All six business services have persistence and domain endpoints. Forest and Volunteer provide
 web/mobile workspaces; Resources and Incidents provide web/mobile CRUD workflows; Fire Risk
 provides web CRUD; Recovery provides project/planting endpoints and its web workspace.
-RabbitMQ consumers and Config Server remain planned.
+RabbitMQ integrations are active for incident verification, recovery projects, volunteer enrollments and resource allocations.
+Config Server remains outside the current deployment.
 
 ## Login (Keycloak, port 8180)
 
@@ -37,12 +38,22 @@ sign-in / sign-up page and get an access token back; passwords are never typed i
 - Keycloak's own master console: `http://localhost:8180/admin` (`admin` / `admin`, development only).
 - Change these passwords before any shared or public deployment.
 
-The gateway checks the token **only on `/incidents/**`** (except `/incidents/hello` and its API docs); every other
-route works exactly as before. With a valid token it passes the user to the service as `X-User-Id`, `X-User-Name`
-and `X-User-Role`, and it removes those headers from every client request on every route, so they cannot be faked.
-Calls between services go through Eureka directly and need no token. The gateway verifies the
-token's signature with the realm's public keys (`KEYCLOAK_URL`, default `http://localhost:8180`), its expiry, the realm
-and the client; the user id is Keycloak's `sub` (a UUID), the role the strongest of `ADMIN` > `OFFICER` > `REPORTER`.
+The gateway checks the token on `/incidents/**` and `/volunteers/api/**` (service health and API docs remain public).
+With a valid token it passes checked `X-User-Id`, `X-User-Name`, `X-User-Email` and `X-User-Role` headers to the service,
+and removes client-supplied versions of those headers on every route. It verifies the token's signature using the realm
+public keys (`KEYCLOAK_URL`, default `http://localhost:8180`), expiry, realm and client; the user id is Keycloak's `sub`.
+The displayed role is selected in the order `ADMIN` > `OFFICER` > `VOLUNTEER` > `REPORTER`.
+
+Self-signup through Keycloak still creates a REPORTER account. On the Volunteer Coordination page, that signed-in user
+can choose **Join the volunteer team**. The service creates a profile linked to the Keycloak subject and uses its
+service account to grant the VOLUNTEER realm role. The page asks the user to sign in again so the new role appears in
+their access token. The existing officer and reporter roles remain available.
+
+`keycloak-setup` (also used by `Start-Reverde.ps1`) provisions the VOLUNTEER role and grants the volunteer-service
+service account only the Keycloak user-management roles it needs. Its client secret is written to the ignored
+`Backend/volunteer-service/.env`; the container reads that file through the existing config mount. For manual setup,
+run `node Backend/scripts/Configure-RecoverySecurity.cjs --apply --local-defaults` from the repository root with
+Keycloak running. The local defaults are for development only.
 If Keycloak is down the gateway answers 503. Another team's route can opt in later by adding its prefix to
 `reverde.auth.protected-paths` in the gateway and reading the `X-User-*` headers.
 

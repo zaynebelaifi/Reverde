@@ -39,8 +39,7 @@ import reactor.core.publisher.Mono;
  * Login check with Keycloak. On protected paths a request needs a valid access token
  * from the Keycloak realm "reverde", issued to the app client; otherwise it is answered 401 here and never reaches the
  * service. The token's signature is checked with Keycloak's public keys (JWKS, fetched once and cached), plus its
- * expiry, its realm and the client it was issued to. The user is passed on as X-User-Id (Keycloak user id),
- * X-User-Name (URL-encoded) and X-User-Role (ADMIN, OFFICER or REPORTER, from the realm roles).
+ * expiry, its realm and the client it was issued to. Checked user identity is passed on in X-User-* headers.
  * Those headers are first removed from every request, on every route, so a client can never send its own.
  * Calls between services go through Eureka directly, not through the gateway, so they are not affected.
  */
@@ -50,9 +49,10 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     private static final Logger log = LoggerFactory.getLogger(AuthenticationFilter.class);
     public static final String USER_ID = "X-User-Id";
     public static final String USER_NAME = "X-User-Name";
+    public static final String USER_EMAIL = "X-User-Email";
     public static final String USER_ROLE = "X-User-Role";
     /** Strongest first: a user with several of these roles gets the first one. */
-    private static final List<String> ROLES = List.of("ADMIN", "OFFICER", "REPORTER");
+    private static final List<String> ROLES = List.of("ADMIN", "OFFICER", "VOLUNTEER", "REPORTER");
 
     private final ReactiveJwtDecoder decoder;
     private final List<PathPattern> protectedPaths;
@@ -119,10 +119,12 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         return exchange.mutate().request(builder -> builder.headers(headers -> {
             headers.remove(USER_ID);
             headers.remove(USER_NAME);
+            headers.remove(USER_EMAIL);
             headers.remove(USER_ROLE);
             if (user != null) {
                 headers.set(USER_ID, user.id());
                 headers.set(USER_NAME, URLEncoder.encode(user.name(), StandardCharsets.UTF_8));
+                headers.set(USER_EMAIL, URLEncoder.encode(user.email(), StandardCharsets.UTF_8));
                 headers.set(USER_ROLE, user.role());
             }
         })).build();
@@ -132,13 +134,15 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     static User user(Jwt jwt) {
         String name = firstText(jwt.getClaimAsString("name"), jwt.getClaimAsString("preferred_username"),
                 jwt.getClaimAsString("email"));
+        String email = firstText(jwt.getClaimAsString("email"));
         Collection<?> roles = List.of();
         if (jwt.getClaim("realm_access") instanceof Map<?, ?> realmAccess && realmAccess.get("roles") instanceof Collection<?> list) {
             roles = list;
         }
         final Collection<?> granted = roles;
         String role = ROLES.stream().filter(granted::contains).findFirst().orElse("REPORTER"); // fewest rights
-        return new User(jwt.getSubject(), name.length() > 100 ? name.substring(0, 100) : name, role);
+        return new User(jwt.getSubject(), name.length() > 100 ? name.substring(0, 100) : name,
+                email.length() > 254 ? email.substring(0, 254) : email, role);
     }
 
     private static String firstText(String... values) {
@@ -163,7 +167,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         return -1;
     }
 
-    record User(String id, String name, String role) {
+    record User(String id, String name, String email, String role) {
         User {
             if (id == null || id.isBlank()) throw new BadJwtException("The token has no subject");
         }

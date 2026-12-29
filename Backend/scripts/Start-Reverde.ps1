@@ -51,6 +51,13 @@ $previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
 $keycloakExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
 if($keycloakExit){throw "Keycloak did not start. See $runtime/keycloak.log"}
 Write-Output 'Keycloak ready on 8180 (realm reverde; admin console http://localhost:8180/admin/reverde/console/)'
+# Keep the local PowerShell workflow in sync with Docker Compose: create the volunteer role,
+# service account permissions, and ignored .env secrets before Spring services start.
+if(!(Get-Command node -ErrorAction SilentlyContinue)){throw 'Node.js is required to provision the Keycloak service clients.'}
+$securityScript=Join-Path $PSScriptRoot 'Configure-RecoverySecurity.cjs'
+& node $securityScript --apply --local-defaults *> (Join-Path $runtime 'keycloak-setup.log')
+if($LASTEXITCODE){throw "Keycloak role and service-client setup failed. See $runtime/keycloak-setup.log"}
+Write-Output 'Keycloak volunteer role and service clients ready'
 if(!$SkipBuild){foreach($definition in $definitions){
  $directory=Join-Path $backend $definition[0]
  & "$directory/mvnw.cmd" -B -f "$directory/pom.xml" compile dependency:build-classpath '-DincludeScope=runtime' '-Dmdep.outputFile=target/integration-classpath.txt' *> (Join-Path $runtime "$($definition[0])-build.log")

@@ -18,12 +18,20 @@ public class Activity {
     @Column(name = "recovery_project_id") private UUID recoveryProjectId;
     @Column(nullable = false, length = 160) private String name;
     @Column(name = "activity_date", nullable = false) private LocalDate date;
+    @Column(nullable = false, length = 240) private String location;
+    @Column(nullable = false) private int capacity;
 
     protected Activity() {}
-    public Activity(UUID recoveryProjectId, String name, LocalDate date) { this.recoveryProjectId = recoveryProjectId; this.name = name; this.date = date; }
-    public void update(UUID recoveryProjectId, String name, LocalDate date) { this.recoveryProjectId = recoveryProjectId; this.name = name; this.date = date; }
+    public Activity(UUID recoveryProjectId, String name, LocalDate date, String location, int capacity) {
+        this.recoveryProjectId = recoveryProjectId; this.name = name; this.date = date; this.location = location; this.capacity = capacity;
+    }
+    public void update(UUID recoveryProjectId, String name, LocalDate date, String location, int capacity) {
+        this.recoveryProjectId = recoveryProjectId; this.name = name; this.date = date; this.location = location; this.capacity = capacity;
+    }
     public Long getId() { return id; }
     public UUID getRecoveryProjectId() { return recoveryProjectId; }
     public String getName() { return name; }
     public LocalDate getDate() { return date; }
+    public String getLocation() { return location; }
+    public int getCapacity() { return capacity; }
 }

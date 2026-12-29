@@ -21,7 +21,7 @@ export class VolunteerWorkspace implements OnInit {
   readonly projects = signal<RecoveryProjectOption[]>([]);
   readonly availabilityOptions: Availability[] = ['AVAILABLE', 'LIMITED', 'UNAVAILABLE'];
   readonly volunteerForm = { name: '', email: '', availability: 'AVAILABLE' as Availability };
-  readonly activityForm = { recoveryProjectId: null as string | null, name: '', date: '' };
+  readonly activityForm = { recoveryProjectId: null as string | null, name: '', date: '', location: '', capacity: 20 };
   registrationForm = { volunteerId: null as number | null, activityId: null as number | null };
 
   async ngOnInit() { await this.refresh(); }
@@ -49,7 +49,7 @@ export class VolunteerWorkspace implements OnInit {
   async createActivity(form: NgForm) {
     await this.save(async () => {
       const item = await this.api.createActivity({ ...this.activityForm });
-      this.activityForm.name = ''; this.activityForm.recoveryProjectId = null; this.activityForm.date = '';
+      this.activityForm.name = ''; this.activityForm.recoveryProjectId = null; this.activityForm.date = ''; this.activityForm.location = ''; this.activityForm.capacity = 20;
       return `${item.name} added to the activity calendar.`;
     });
     if (this.notice()) form.resetForm(this.activityForm);

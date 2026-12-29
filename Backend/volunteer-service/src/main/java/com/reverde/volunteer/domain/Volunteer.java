@@ -15,12 +15,17 @@ public class Volunteer {
     @Column(nullable = false, length = 120) private String name;
     @Column(nullable = false, unique = true, length = 254) private String email;
     @Column(nullable = false, length = 30) private String availability;
+    @Column(name = "keycloak_subject", unique = true, length = 80) private String keycloakSubject;
 
     protected Volunteer() {}
     public Volunteer(String name, String email, String availability) { this.name = name; this.email = email; this.availability = availability; }
+    public Volunteer(String name, String email, String availability, String keycloakSubject) {
+        this.name = name; this.email = email; this.availability = availability; this.keycloakSubject = keycloakSubject;
+    }
     public void update(String name, String email, String availability) { this.name = name; this.email = email; this.availability = availability; }
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getEmail() { return email; }
     public String getAvailability() { return availability; }
+    public String getKeycloakSubject() { return keycloakSubject; }
 }

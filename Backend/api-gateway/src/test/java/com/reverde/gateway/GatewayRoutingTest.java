@@ -56,7 +56,8 @@ class GatewayRoutingTest {
                     + exchange.getRequestHeaders().getFirst("X-Request-Id") + "\",\"userId\":\""
                     + exchange.getRequestHeaders().getFirst("X-User-Id") + "\",\"userName\":\""
                     + exchange.getRequestHeaders().getFirst("X-User-Name") + "\",\"userRole\":\""
-                    + exchange.getRequestHeaders().getFirst("X-User-Role") + "\"}";
+                    + exchange.getRequestHeaders().getFirst("X-User-Role") + "\",\"userEmail\":\""
+                    + exchange.getRequestHeaders().getFirst("X-User-Email") + "\"}";
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, bytes.length);
@@ -137,6 +138,7 @@ class GatewayRoutingTest {
             com.nimbusds.jwt.JWTClaimsSet claims = new com.nimbusds.jwt.JWTClaimsSet.Builder()
                 .issuer(issuer).subject(subject).claim("azp", client).claim("typ", "Bearer")
                 .claim("name", name).claim("preferred_username", "user@reverde.tn")
+                .claim("email", "user@reverde.tn")
                 .claim("realm_access", java.util.Map.of("roles", List.of(roles)))
                 .issueTime(java.util.Date.from(now.minusSeconds(60))).expirationTime(java.util.Date.from(now.plus(validFor)))
                 .build();
@@ -207,6 +209,18 @@ class GatewayRoutingTest {
             .exchange().expectStatus().isOk().expectBody()
             .jsonPath("$.path").isEqualTo("/risk-assessments")
             .jsonPath("$.userId").isEqualTo(USER).jsonPath("$.userRole").isEqualTo("REPORTER");
+    }
+
+    @Test void volunteerApiNeedsLoginAndPassesTheVolunteerIdentity() {
+        client.get().uri("/volunteers/api/activities").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/volunteers/api/activities").header("Authorization", "Bearer not-a-token")
+            .exchange().expectStatus().isUnauthorized();
+        client.get().uri("/volunteers/api/activities").header("Authorization", "Bearer " + token("Tunis Volunteer", "REPORTER", "VOLUNTEER"))
+            .header("X-User-Role", "ADMIN").header("X-User-Email", "fake@example.tn")
+            .exchange().expectStatus().isOk().expectBody()
+            .jsonPath("$.userRole").isEqualTo("VOLUNTEER")
+            .jsonPath("$.userEmail").isEqualTo("user%40reverde.tn");
+        client.get().uri("/volunteers/hello").exchange().expectStatus().isOk();
     }
 
     @Test void analyticsRoutesNeedALoginButTheirStatusAndDocsDoNot() {

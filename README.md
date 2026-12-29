@@ -57,6 +57,7 @@ The microservices have no port on the PC. They are reached through the Gateway:
 | ADMIN | `admin@reverde.tn` / `admin` | Everything, and manage the accounts in Keycloak |
 | REPORTER | On the website, choose **Create one** under the sign-in button | Report fires, and see their own reports |
 | OFFICER | Create an account, then the admin gives it the `OFFICER` role in Keycloak | Verify incidents and plan the recovery |
+| VOLUNTEER | Open **Volunteer coordination**, create or sign in to an account, then choose **Join the volunteer team** | Browse recovery projects and enroll in field activities |
 
 To give a role: http://localhost:8180/admin/reverde/console/, then *Users*, the user, *Role mapping*. The user signs out and
 in again. These passwords are for local development only.

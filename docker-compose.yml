@@ -19,6 +19,7 @@ x-common: &common
   RABBITMQ_HOST: rabbitmq
   SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
   SECURITY_TOKEN_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/token
+  KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8180
   JAVA_TOOL_OPTIONS: -Xmx256m
 
 services:

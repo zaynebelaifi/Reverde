@@ -43,7 +43,7 @@ The forest name is not duplicated in the database. See the [communication contra
 |---|---|---|
 | Web | Sidebar **Forest & biodiversity** or `http://localhost:4200/#/forests` | Interactive real map, clickable forest/GBIF/cell cards, forest zones, species catalog, zone-species links, moderated observations, and ADMIN ingestion-job controls |
 | Mobile | Bottom tab **Forest** | Browse/add zones and species, link a species to a zone, record field observations |
-| Web | Sidebar **Volunteer coordination** or `http://localhost:4200/#/volunteers` | Volunteer profiles and availability, activity calendar, registrations, attendance |
+| Web | Sidebar **Volunteer coordination** or `http://localhost:4200/#/volunteers` | Officers manage volunteer profiles, activities, registrations and attendance; volunteers use a separate project browser with activity capacity, self-enrollment and cancellation |
 | Mobile | Bottom tab **People** | Browse/add volunteers and activities, register for an activity, record attendance |
 | Web | Sidebar **Equipment & resources** or `http://localhost:4200/#/resources` | Dashboard (stock, utilisation, condition, low-stock alerts), equipment CRUD with search, filters, sorting and paging, stock adjustment, allocation history, allocation life cycle (allocate, edit, return, cancel, delete), category CRUD |
 | Web | Sidebar **Fire risk & weather** or `http://localhost:4200/#/fire-risk` | Risk dashboard, assessment CRUD, weather observation CRUD, risk-threshold CRUD, weather links from assessments |

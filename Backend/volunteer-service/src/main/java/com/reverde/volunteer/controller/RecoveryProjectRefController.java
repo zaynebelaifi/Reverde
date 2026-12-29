@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import com.reverde.volunteer.dto.VolunteerDtos.RecoveryProjectRefResponse;
 import com.reverde.volunteer.service.RecoveryProjectRefService;
+import com.reverde.volunteer.security.VolunteerCaller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -14,8 +15,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Recovery projects (received)", description = "Projects announced by recovery-service through RabbitMQ (RecoveryProjectCreated).")
 public class RecoveryProjectRefController {
     private final RecoveryProjectRefService service;
-    public RecoveryProjectRefController(RecoveryProjectRefService service) { this.service = service; }
+    private final VolunteerCaller caller;
+    public RecoveryProjectRefController(RecoveryProjectRefService service, VolunteerCaller caller) { this.service = service; this.caller = caller; }
     @GetMapping @Operation(summary = "List the recovery projects received asynchronously",
         description = "Local read model filled by the RecoveryProjectCreated consumer, newest first.")
-    public List<RecoveryProjectRefResponse> findAll() { return service.findAll(); }
+    public List<RecoveryProjectRefResponse> findAll() { caller.requireSignedIn(); return service.findAll(); }
 }

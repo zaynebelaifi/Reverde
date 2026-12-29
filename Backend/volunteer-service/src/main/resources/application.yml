@@ -46,6 +46,8 @@ reverde:
   security:
     client-secret: ${VOLUNTEER_OAUTH_CLIENT_SECRET:}
     token-uri: ${SECURITY_TOKEN_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/token}
+    admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
+    realm: reverde
   recovery:
     base-url: ${RECOVERY_BASE_URL:http://recovery-service}
     validation-enabled: ${RECOVERY_VALIDATION_ENABLED:true}

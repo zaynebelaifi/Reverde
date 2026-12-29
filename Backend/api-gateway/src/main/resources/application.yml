@@ -104,6 +104,7 @@ reverde:
       - /recovery/**
       - /fire-risk/**
       - /analytics/**
+      - /volunteers/api/**
       # Forest: guests only get the map (map data and the zone list). The rest needs a login, reads included, so that
       # the service knows who is asking (own pending observations, the officers' review list).
       - /forests/api/biodiversity-observations/**

@@ -40,6 +40,39 @@ async function main() {
     await api('POST', endpoint, { name, protocol: 'openid-connect', protocolMapper: 'oidc-audience-mapper',
       config: { 'included.custom.audience': target, 'access.token.claim': 'true', 'id.token.claim': 'false' } });
   }
+  async function ensureRealmRole(name, description) {
+    const roles = await api('GET', '/roles');
+    let role = roles.find(item => item.name === name);
+    if (!role) {
+      await api('POST', '/roles', { name, description });
+      role = (await api('GET', '/roles')).find(item => item.name === name);
+    }
+    if (!role) throw Error('Could not create realm role ' + name + '.');
+  }
+  async function grantUserManagement(client) {
+    const management = await findClient('realm-management');
+    if (!management) throw Error('Keycloak realm-management client was not found.');
+    const serviceUser = await api('GET', '/clients/' + client.id + '/service-account-user');
+    const current = await api('GET', '/users/' + serviceUser.id + '/role-mappings/clients/' + management.id);
+    const wanted = ['manage-users', 'view-users', 'query-users', 'view-realm'];
+    const required = [];
+    for (const name of wanted) {
+      const role = await api('GET', '/clients/' + management.id + '/roles/' + encodeURIComponent(name));
+      required.push(role);
+    }
+    const missingAssignments = required.filter(role => !current.some(existing => existing.id === role.id));
+    if (missingAssignments.length) {
+      await api('POST', '/users/' + serviceUser.id + '/role-mappings/clients/' + management.id, missingAssignments);
+    }
+    // Keycloak omits assigned client roles from client-credentials tokens when a client's
+    // scope is restricted. Add the same least-privilege roles to this client's scope so
+    // the admin REST API can authorize the service account with its issued token.
+    const scope = await api('GET', '/clients/' + client.id + '/scope-mappings/clients/' + management.id);
+    const missingScope = required.filter(role => !scope.some(existing => existing.id === role.id));
+    if (missingScope.length) {
+      await api('POST', '/clients/' + client.id + '/scope-mappings/clients/' + management.id, missingScope);
+    }
+  }
   function saveSecret(service, secret) {
     if (!secret || /[\r\n]/.test(secret)) throw Error('Invalid client secret.');
     const file = path.join(__dirname, '..', service, '.env');
@@ -54,6 +87,7 @@ async function main() {
   if (!app) throw Error('The reverde-app client was not found.');
   await audience(app, 'recovery-service');
   await audience(app, 'incident-service');
+  await ensureRealmRole('VOLUNTEER', 'Can browse recovery activities and manage their own enrollments.');
   for (const [id, target] of [['recovery-service','incident-service'], ['resource-service','recovery-service'],
     ['volunteer-service','recovery-service']]) {
     let client = await findClient(id);
@@ -66,6 +100,7 @@ async function main() {
     if (!client || client.publicClient || !client.serviceAccountsEnabled || !client.enabled)
       throw Error('Existing client ' + id + ' is not an enabled confidential service-account client. Review it in Keycloak.');
     await audience(client, target);
+    if (id === 'volunteer-service') await grantUserManagement(client);
     const credential = await api('GET', '/clients/' + client.id + '/client-secret');
     saveSecret(id, credential.value);
     console.log('Configured ' + id + ' → ' + target + '; local secret saved.');

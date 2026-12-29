@@ -2,6 +2,7 @@ package com.reverde.volunteer.service;
 
 import java.util.List;
 import java.util.UUID;
+import com.reverde.volunteer.client.KeycloakAdminClient;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,11 +26,12 @@ public class VolunteerDomainService {
     private final RegistrationRepository registrations;
     private final RecoveryProjectClient recoveryProjects;
     private final ApplicationEventPublisher events;
+    private final KeycloakAdminClient keycloak;
 
     public VolunteerDomainService(VolunteerRepository volunteers, ActivityRepository activities, RegistrationRepository registrations,
-                                  RecoveryProjectClient recoveryProjects, ApplicationEventPublisher events) {
+                                  RecoveryProjectClient recoveryProjects, ApplicationEventPublisher events, KeycloakAdminClient keycloak) {
         this.volunteers = volunteers; this.activities = activities; this.registrations = registrations;
-        this.recoveryProjects = recoveryProjects; this.events = events;
+        this.recoveryProjects = recoveryProjects; this.events = events; this.keycloak = keycloak;
     }
 
     @Transactional(readOnly = true)
@@ -40,6 +42,28 @@ public class VolunteerDomainService {
         String email = clean(request.email()).toLowerCase();
         if (volunteers.existsByEmailIgnoreCase(email)) throw new DomainConflictException("A volunteer with this email already exists.");
         return view(volunteers.save(new Volunteer(clean(request.name()), email, request.availability())));
+    }
+    /** Creates the profile and grants VOLUNTEER to the signed-in Keycloak subject. Safe to retry after a failed response. */
+    public VolunteerResponse joinVolunteer(String subject, String name, String email, String availability) {
+        if (subject == null || subject.isBlank() || email == null || email.isBlank()) {
+            throw new DomainConflictException("Your Keycloak account must include a user id and email address.");
+        }
+        Volunteer volunteer = volunteers.findByKeycloakSubject(subject).orElse(null);
+        if (volunteer == null) {
+            String normalizedEmail = clean(email).toLowerCase();
+            if (volunteers.existsByEmailIgnoreCase(normalizedEmail)) {
+                throw new DomainConflictException("A volunteer profile already uses this email. Ask an officer to link it to your account.");
+            }
+            volunteer = new Volunteer(clean(name == null || name.isBlank() ? email : name), normalizedEmail,
+                availability == null || availability.isBlank() ? "AVAILABLE" : availability, subject);
+        }
+        keycloak.grantVolunteerRole(subject);
+        return view(volunteers.save(volunteer));
+    }
+    @Transactional(readOnly = true)
+    public VolunteerResponse volunteerForSubject(String subject) {
+        return volunteers.findByKeycloakSubject(subject).map(this::view)
+            .orElseThrow(() -> new DomainNotFoundException("Your volunteer profile was not found. Complete volunteer registration first."));
     }
     public VolunteerResponse updateVolunteer(Long id, VolunteerRequest request) {
         Volunteer volunteer = requireVolunteer(id); String email = clean(request.email()).toLowerCase();
@@ -63,16 +87,20 @@ public class VolunteerDomainService {
     /** Synchronous check with recovery-service first: nothing is saved for an unknown project (404) or when it is down (503). */
     public ActivityResponse createActivity(ActivityRequest request) {
         recoveryProjects.assertProjectExists(request.recoveryProjectId());
-        return view(activities.save(new Activity(request.recoveryProjectId(), clean(request.name()), request.date())));
+        return view(activities.save(new Activity(request.recoveryProjectId(), clean(request.name()), request.date(),
+            location(request.location(), null), capacity(request.capacity(), 20))));
     }
     public ActivityResponse updateActivity(Long id, ActivityRequest request) {
-        Activity activity = requireActivity(id);
+        Activity activity = lockActivity(id);
+        long enrolled = registrations.countByActivity_Id(id);
+        int newCapacity = capacity(request.capacity(), activity.getCapacity());
+        if (newCapacity < enrolled) throw new DomainConflictException("Capacity cannot be lower than the " + enrolled + " current enrollment(s).");
         recoveryProjects.assertProjectExists(request.recoveryProjectId());
-        activity.update(request.recoveryProjectId(), clean(request.name()), request.date());
+        activity.update(request.recoveryProjectId(), clean(request.name()), request.date(), location(request.location(), activity.getLocation()), newCapacity);
         return view(activity);
     }
     public void deleteActivity(Long id) {
-        Activity activity = requireActivity(id);
+        Activity activity = lockActivity(id);
         if (registrations.existsByActivity_Id(id)) throw new DomainConflictException("Delete the activity's registrations before deleting it.");
         activities.delete(activity);
     }
@@ -83,16 +111,37 @@ public class VolunteerDomainService {
         if (activityId != null) requireActivity(activityId);
         return registrations.search(volunteerId, activityId).stream().map(this::view).toList();
     }
+    @Transactional(readOnly = true)
+    public List<RegistrationResponse> registrationsForSubject(String subject) {
+        Volunteer volunteer = volunteers.findByKeycloakSubject(subject)
+            .orElseThrow(() -> new DomainNotFoundException("Your volunteer profile was not found."));
+        return registrations.search(volunteer.getId(), null).stream().map(this::view).toList();
+    }
     public RegistrationResponse register(RegistrationRequest request) {
-        Volunteer volunteer = requireVolunteer(request.volunteerId()); Activity activity = requireActivity(request.activityId());
+        Volunteer volunteer = requireVolunteer(request.volunteerId());
+        Activity activity = activities.findByIdForUpdate(request.activityId()).orElseThrow(() -> new DomainNotFoundException("Activity " + request.activityId() + " was not found."));
         if (registrations.existsByVolunteer_IdAndActivity_Id(volunteer.getId(), activity.getId()))
             throw new DomainConflictException("This volunteer is already registered for this activity.");
+        long enrolled = registrations.countByActivity_Id(activity.getId());
+        if (enrolled >= activity.getCapacity()) throw new DomainConflictException("This activity is full. No places remain.");
         Registration saved = registrations.save(new Registration(volunteer, activity));
         // Announced to recovery-service after commit, only when the activity belongs to a recovery project.
         if (activity.getRecoveryProjectId() != null) {
             events.publishEvent(VolunteerRegistered.of(saved.getId(), volunteer.getId(), activity.getId(), activity.getRecoveryProjectId()));
         }
         return view(saved);
+    }
+    public RegistrationResponse enroll(String subject, Long activityId) {
+        Volunteer volunteer = volunteers.findByKeycloakSubject(subject)
+            .orElseThrow(() -> new DomainNotFoundException("Your volunteer profile was not found. Complete volunteer registration first."));
+        return register(new RegistrationRequest(volunteer.getId(), activityId));
+    }
+    public void cancelOwnRegistration(String subject, Long registrationId) {
+        Registration registration = requireRegistration(registrationId);
+        if (!subject.equals(registration.getVolunteer().getKeycloakSubject())) {
+            throw new DomainNotFoundException("Your registration was not found.");
+        }
+        registrations.delete(registration);
     }
     public RegistrationResponse updateRegistration(Long id, RegistrationUpdate request) {
         Registration registration = requireRegistration(id); registration.setAttended(request.attended()); return view(registration);
@@ -101,12 +150,19 @@ public class VolunteerDomainService {
 
     private Volunteer requireVolunteer(Long id) { return volunteers.findById(id).orElseThrow(() -> new DomainNotFoundException("Volunteer " + id + " was not found.")); }
     private Activity requireActivity(Long id) { return activities.findById(id).orElseThrow(() -> new DomainNotFoundException("Activity " + id + " was not found.")); }
+    private Activity lockActivity(Long id) { return activities.findByIdForUpdate(id).orElseThrow(() -> new DomainNotFoundException("Activity " + id + " was not found.")); }
     private Registration requireRegistration(Long id) { return registrations.findById(id).orElseThrow(() -> new DomainNotFoundException("Registration " + id + " was not found.")); }
     private VolunteerResponse view(Volunteer v) { return new VolunteerResponse(v.getId(), v.getName(), v.getEmail(), v.getAvailability()); }
-    private ActivityResponse view(Activity a) { return new ActivityResponse(a.getId(), a.getRecoveryProjectId(), a.getName(), a.getDate()); }
+    private ActivityResponse view(Activity a) {
+        long enrolled = registrations.countByActivity_Id(a.getId());
+        return new ActivityResponse(a.getId(), a.getRecoveryProjectId(), a.getName(), a.getDate(), a.getLocation(),
+            a.getCapacity(), enrolled, Math.max(0, a.getCapacity() - enrolled));
+    }
     private RegistrationResponse view(Registration r) {
         Volunteer v = r.getVolunteer(); Activity a = r.getActivity();
         return new RegistrationResponse(r.getId(), v.getId(), v.getName(), a.getId(), a.getName(), a.getRecoveryProjectId(), a.getDate(), r.isAttended());
     }
     private String clean(String value) { return value.trim(); }
+    private String location(String value, String fallback) { return value == null || value.isBlank() ? (fallback == null ? "Location to be confirmed" : fallback) : clean(value); }
+    private int capacity(Integer value, int fallback) { return value == null || value == 0 ? fallback : value; }
 }
