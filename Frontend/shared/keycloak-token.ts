@@ -57,8 +57,7 @@ export function keycloakBase(gatewayBase: string, page: { protocol: string; host
   if (gatewayBase) {
     try { const url = new URL(gatewayBase); protocol = url.protocol; host = url.hostname; } catch { /* keep the page's host */ }
   }
-  // On some Windows/Docker Desktop setups localhost resolves to ::1 first, while Keycloak is bound through IPv4.
-  if (host === 'localhost') host = '127.0.0.1';
+  // Keep "localhost" as it is: this address becomes the token's issuer, and Recovery only accepts http://localhost:8180.
   if (host.includes(':') && !host.startsWith('[')) host = `[${host}]`;
   return `${protocol}//${host}:${KEYCLOAK_PORT}`;
 }
