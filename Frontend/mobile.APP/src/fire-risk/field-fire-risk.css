@@ -27,3 +27,5 @@ h1{font-size:26px;margin:8px 0 14px;color:#10251b}
 .fr-form label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:#33463a}
 .fr-form input,.fr-form select{border:1px solid #cfd8cf;border-radius:8px;padding:11px;font-size:15px;background:#fff}
 .fr-result{margin-top:16px;border-color:#b9d9c1;background:#f4faf5}
+.fr-account{color:#566b5c;text-decoration:none}.fr-account:hover{text-decoration:underline}
+a.fr-link{text-decoration:none}
