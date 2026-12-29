@@ -6,6 +6,15 @@ spring:
     import: optional:file:./.env[.properties],optional:file:./resource-service/.env[.properties],optional:file:./Backend/resource-service/.env[.properties]
   application:
     name: resource-service
+  # OpenFeign: a slow recovery-service must not keep an allocation request waiting
+  cloud:
+    openfeign:
+      client:
+        config:
+          recovery-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
   web:
     locale: en
     locale-resolver: fixed
@@ -80,7 +89,6 @@ reverde:
   recovery:
     # SYNCHRONOUS: POST /api/resource-allocations checks GET /projects/{id} in recovery-service through Eureka
     validation-enabled: ${RECOVERY_VALIDATION_ENABLED:true}
-    base-url: http://recovery-service
   events:
     # ASYNCHRONOUS: publish ResourceAllocated / LowStockDetected, consume RecoveryProjectCreated
     enabled: ${RESOURCE_EVENTS_ENABLED:true}

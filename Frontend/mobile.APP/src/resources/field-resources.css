@@ -20,7 +20,8 @@ ion-searchbar{--background:#fff;--border-radius:10px;--box-shadow:none;padding:0
 .fr-tag.NEW{background:#e3f0e4;color:#24613e}.fr-tag.GOOD{background:#ecf3e3;color:#4b7a36}.fr-tag.FAIR{background:#f4f4dc;color:#7a7a2a}.fr-tag.NEEDS_REPAIR{background:#fbf3df;color:#93661a}.fr-tag.OUT_OF_SERVICE{background:#fff0e9;color:#a34d2c}
 .center{text-align:center}
 .fr-backdrop{position:fixed;inset:0;background:rgba(18,45,34,.45);z-index:20}
-.fr-sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:#f8faf5;border-radius:20px 20px 0 0;padding:12px 22px max(22px,env(safe-area-inset-bottom));max-height:85vh;overflow:auto;animation:up .2s ease-out;max-width:650px;margin:auto}
+/* The bottom navigation (66px) stays above the sheet: the padding keeps the last button reachable. */
+.fr-sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;background:#f8faf5;border-radius:20px 20px 0 0;padding:12px 22px calc(88px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto;animation:up .2s ease-out;max-width:650px;margin:auto}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 .fr-grip{width:42px;height:5px;border-radius:5px;background:#cfd9c7;margin:0 auto 16px}
 .fr-sheet h2{font-size:22px;font-weight:700;margin:8px 0}

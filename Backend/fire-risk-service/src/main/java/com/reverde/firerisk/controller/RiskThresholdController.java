@@ -4,6 +4,7 @@ import com.reverde.firerisk.dto.RiskThresholdRequest;
 import com.reverde.firerisk.dto.RiskThresholdResponse;
 import com.reverde.firerisk.entity.RiskThreshold;
 import com.reverde.firerisk.repository.RiskThresholdRepository;
+import com.reverde.firerisk.service.ThresholdRules;
 import jakarta.validation.Valid;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,7 @@ public class RiskThresholdController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RiskThresholdResponse create(@Valid @RequestBody RiskThresholdRequest request) {
+        ThresholdRules.check(null, request.riskLevel(), request.minimumScore(), request.maximumScore(), repository.findAll());
         RiskThreshold entity = new RiskThreshold();
         apply(entity, request);
         try { return toResponse(repository.save(entity)); }
@@ -38,6 +40,7 @@ public class RiskThresholdController {
     @PutMapping("/{id}")
     public RiskThresholdResponse update(@PathVariable Long id, @Valid @RequestBody RiskThresholdRequest request) {
         RiskThreshold entity = find(id);
+        ThresholdRules.check(id, request.riskLevel(), request.minimumScore(), request.maximumScore(), repository.findAll());
         apply(entity, request);
         try { return toResponse(repository.save(entity)); }
         catch (DataIntegrityViolationException exception) {

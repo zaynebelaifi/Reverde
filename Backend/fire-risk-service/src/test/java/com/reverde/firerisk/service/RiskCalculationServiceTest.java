@@ -1,6 +1,7 @@
 package com.reverde.firerisk.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import com.reverde.firerisk.client.ForestZoneDto;
 import com.reverde.firerisk.dto.CalculatedRiskResponse;
 import com.reverde.firerisk.entity.RiskLevel;
 import com.reverde.firerisk.entity.RiskAssessment;
+import com.reverde.firerisk.entity.RiskAssessmentSource;
 import com.reverde.firerisk.entity.WeatherRecord;
 import com.reverde.firerisk.repository.RiskAssessmentRepository;
 import com.reverde.firerisk.repository.RiskThresholdRepository;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -63,6 +66,7 @@ class RiskCalculationServiceTest {
         CalculatedRiskResponse result = service.calculate(1L);
 
         assertEquals("ANALYTICS", result.source());
+        assertEquals(RiskAssessmentSource.ANALYTICS, result.assessment().source());
         assertEquals(73, result.assessment().riskScore());
         assertEquals(RiskLevel.HIGH, result.assessment().riskLevel());
         assertEquals(4L, result.assessment().forestZoneId());
@@ -80,6 +84,7 @@ class RiskCalculationServiceTest {
         CalculatedRiskResponse result = service.calculate(1L);
 
         assertEquals("RULES", result.source());
+        assertEquals(RiskAssessmentSource.RULES, result.assessment().source());
         assertEquals(81, result.assessment().riskScore());
         assertEquals(RiskLevel.VERY_HIGH, result.assessment().riskLevel());
     }
@@ -118,5 +123,25 @@ class RiskCalculationServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
         verifyNoInteractions(analytics);
+    }
+
+    @Test
+    void recalculatingUpdatesTheExistingAssessmentAndDatesItWithTheWeather() {
+        RiskAssessment existing = new RiskAssessment();
+        when(weatherRecords.findById(1L)).thenReturn(Optional.of(weather()));
+        when(forestZones.requireZone(4L)).thenReturn(new ForestZoneDto(4L, "North Ridge", "Jendouba", 36.8, 8.7));
+        when(analytics.predictFireRisk(any(AnalyticsPredictionRequest.class)))
+                .thenReturn(new AnalyticsPredictionResponse(60, RiskLevel.HIGH, "rules-v1"));
+        when(thresholds.findAll()).thenReturn(List.of());
+        when(assessments.findFirstByWeatherRecordId(1L)).thenReturn(Optional.of(existing));
+        when(assessments.save(any(RiskAssessment.class))).thenAnswer(call -> call.getArgument(0));
+
+        service.calculate(1L);
+
+        ArgumentCaptor<RiskAssessment> saved = ArgumentCaptor.forClass(RiskAssessment.class);
+        verify(assessments).save(saved.capture());
+        assertSame(existing, saved.getValue());
+        assertEquals(60, existing.getRiskScore());
+        assertEquals(Instant.parse("2026-12-13T12:00:00Z"), existing.getAssessedAt());
     }
 }

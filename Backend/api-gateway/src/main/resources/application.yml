@@ -93,6 +93,7 @@ reverde:
     protected-paths:
       - /incidents/**
       - /recovery/**
+      - /fire-risk/**
     protected-write-paths:
       - /forests/api/forest-zones
       - /forests/api/forest-zones/**
@@ -115,6 +116,9 @@ reverde:
       - /recovery/hello
       - /recovery/v3/api-docs
       - /recovery/v3/api-docs/**
+      - /fire-risk/hello
+      - /fire-risk/v3/api-docs
+      - /fire-risk/v3/api-docs/**
       - /incidents/hello
       - /incidents/v3/api-docs
       - /incidents/v3/api-docs/**

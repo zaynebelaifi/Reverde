@@ -12,8 +12,8 @@ export const KEYCLOAK_REALM = 'reverde';
 export const KEYCLOAK_CLIENT = 'reverde-app';
 export const STORAGE_KEY = 'reverde.session';
 export const PENDING_KEY = 'reverde.login';
-/** Gateway routes that may need the login token. Public GETs stay public; writes carry the session token. */
-export const TOKEN_PATHS = /^\/(incidents|recovery|forests)\//;
+/** Gateway routes that may need the login token; the gateway controls public reads and protected writes. */
+export const TOKEN_PATHS = /^\/(incidents|recovery|fire-risk|forests)\//;
 export const ROLE_ORDER: UserRole[] = ['ADMIN', 'OFFICER', 'REPORTER'];
 
 export const ROLE_LABELS: Record<UserRole, string> = { REPORTER: 'Reporter', OFFICER: 'Officer', ADMIN: 'Administrator' };
