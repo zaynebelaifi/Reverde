@@ -94,24 +94,28 @@ reverde:
       - /incidents/**
       - /recovery/**
       - /fire-risk/**
+      - /analytics/**
+      # Forest: guests only get the map (map data and the zone list). The rest needs a login, reads included, so that
+      # the service knows who is asking (own pending observations, the officers' review list).
+      - /forests/api/biodiversity-observations/**
+      - /forests/api/species/**
+      - /forests/api/forest-zones/*/species/**
+      - /forests/api/forest-zones/*/incidents/**
+      - /forests/api/v1/forest/admin/**
     protected-write-paths:
       - /forests/api/forest-zones
       - /forests/api/forest-zones/**
-      - /forests/api/species
-      - /forests/api/species/**
-      - /forests/api/biodiversity-observations
-      - /forests/api/biodiversity-observations/*/review
-      - /forests/api/v1/forest/admin/jobs
-      - /forests/api/v1/forest/admin/jobs/**
+    # OFFICER or ADMIN, reads included.
     officer-paths:
-      - /forests/api/forest-zones
+      - /forests/api/biodiversity-observations/*/**
+      - /forests/api/forest-zones/*/incidents/**
+      - /forests/api/v1/forest/admin/**
+    # OFFICER or ADMIN to change; any signed-in user can read.
+    officer-write-paths:
       - /forests/api/forest-zones/**
-      - /forests/api/species
       - /forests/api/species/**
-      - /forests/api/biodiversity-observations/*/review
-    admin-paths:
-      - /forests/api/v1/forest/admin/jobs
-      - /forests/api/v1/forest/admin/jobs/**
+    # ADMIN only: nothing in Forest, officers can use every forest feature.
+    admin-paths: []
     public-paths:
       - /recovery/hello
       - /recovery/v3/api-docs
@@ -122,6 +126,9 @@ reverde:
       - /incidents/hello
       - /incidents/v3/api-docs
       - /incidents/v3/api-docs/**
+      - /analytics/hello
+      - /analytics/health
+      - /analytics/openapi.json
 
 eureka:
   client:

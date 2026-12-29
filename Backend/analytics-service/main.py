@@ -337,6 +337,17 @@ def openapi_document(request: Request):
     document = deepcopy(app.openapi())
     prefix = request.headers.get("x-forwarded-prefix", "")
     document["servers"] = [{"url": "/analytics" if prefix == "/analytics" else "/"}]
+    if prefix == "/analytics":
+        document["components"]["securitySchemes"] = {"bearerAuth": {
+            "type": "http", "scheme": "bearer", "bearerFormat": "JWT",
+            "description": "Keycloak access token of a signed-in user. Paste the token only, without the word Bearer."}}
+        document["security"] = [{"bearerAuth": []}]
+        for path, operations in document["paths"].items():
+            for operation in operations.values():
+                if path in ("/hello", "/health"):
+                    operation["security"] = []
+                else:
+                    operation["responses"]["401"] = {"description": "No token, or the token is invalid or expired"}
     return document
 
 

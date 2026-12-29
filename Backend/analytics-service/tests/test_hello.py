@@ -22,4 +22,9 @@ def test_openapi_server_matches_gateway_and_direct_access():
         gateway = client.get('/openapi.json', headers={'X-Forwarded-Prefix': '/analytics'}).json()
         assert gateway['servers'] == [{'url': '/analytics'}]
         assert gateway['components']['schemas']['ServiceIdentity']['properties']['port']['type'] == 'integer'
-        assert client.get('/openapi.json').json()['servers'] == [{'url': '/'}]
+        assert gateway['security'] == [{'bearerAuth': []}]
+        assert gateway['paths']['/hello']['get']['security'] == []
+        assert '401' in gateway['paths']['/model-info']['get']['responses']
+        direct = client.get('/openapi.json').json()
+        assert direct['servers'] == [{'url': '/'}]
+        assert 'security' not in direct
