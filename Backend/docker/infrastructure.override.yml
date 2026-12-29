@@ -1,0 +1,7 @@
+services:
+  rabbitmq:
+    profiles: !reset []
+  keycloak:
+    environment:
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
