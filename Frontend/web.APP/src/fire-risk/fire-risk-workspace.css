@@ -36,3 +36,5 @@
 .source.ANALYTICS{background:#e8f3ea;border-color:#b9d9c1;color:#1f5f33}
 .source.RULES{background:#fff4e0;border-color:#f0d9a8;color:#7a5200}
 .source.MANUAL{background:#eef1fb;border-color:#c9d1ee;color:#33406e}
+a.rw-who{text-decoration:none}a.rw-who:hover{text-decoration:underline}
+.rw-actions a.secondary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}

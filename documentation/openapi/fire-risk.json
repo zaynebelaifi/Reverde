@@ -2,22 +2,1064 @@
   "openapi": "3.0.1",
   "info": {
     "title": "Reverde | Fire Risk & Weather",
-    "description": "Weather observations, fire-risk assessments, and thresholds.\n\nCurrent implementation: service connectivity only. Domain CRUD, persistence, and authentication are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI to call this service through discovery and load balancing.",
+    "description": "Weather records, fire risk assessments and risk thresholds of the forest zones.\n\nThe risk is a score from 0 to 100. It is predicted by Analytics from a weather record, calculated by local rules when Analytics is not available, or entered by an officer.\n\n**Sign in:** every route except /hello needs a Keycloak access token. Click Authorize and paste it.\n\n**Roles:** REPORTER reads, OFFICER and ADMIN also change weather and risk data, only ADMIN changes thresholds.",
     "version": "1.0.0"
   },
   "servers": [
     {
-      "description": "Public gateway route",
-      "url": "/fire-risk"
+      "url": "http://localhost:18080/fire-risk",
+      "description": "Generated server url"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
     }
   ],
   "tags": [
+    {
+      "name": "Risk assessments",
+      "description": "Fire risk of the forest zones, from 0 to 100. Everyone signed in can read; officers and admins can change."
+    },
+    {
+      "name": "Weather records",
+      "description": "Weather observations of the forest zones. Everyone signed in can read; officers and admins can change."
+    },
+    {
+      "name": "Risk thresholds",
+      "description": "Score range of each risk level. Everyone signed in can read; only admins can change."
+    },
     {
       "name": "Service connectivity",
       "description": "Confirm gateway routing and identify the responding instance."
     }
   ],
   "paths": {
+    "/weather-records/{id}": {
+      "get": {
+        "tags": [
+          "Weather records"
+        ],
+        "summary": "Get a weather record",
+        "description": "One weather record.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Weather record id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Weather record not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Weather records"
+        ],
+        "summary": "Edit a weather record",
+        "description": "Officer or admin. The forest zone is checked only when it changes.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Weather record id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeatherRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Forest & Biodiversity is not available",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Forest & Biodiversity sent an invalid answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Weather record or forest zone not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Updated",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Weather records"
+        ],
+        "summary": "Delete a weather record",
+        "description": "Officer or admin. Refused while a risk assessment uses it.",
+        "operationId": "delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Weather record id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Weather record not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A risk assessment uses this weather record",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/risk-thresholds/{id}": {
+      "get": {
+        "tags": [
+          "Risk thresholds"
+        ],
+        "summary": "Get a threshold",
+        "description": "One threshold.",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Threshold id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Risk threshold not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskThresholdResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Risk thresholds"
+        ],
+        "summary": "Edit a threshold",
+        "description": "Admin only. The same rules as when adding one.",
+        "operationId": "update_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Threshold id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskThresholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "404": {
+            "description": "Risk threshold not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Updated",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskThresholdResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an admin can change thresholds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The level already has a threshold, or the ranges overlap",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Risk thresholds"
+        ],
+        "summary": "Delete a threshold",
+        "description": "Admin only.",
+        "operationId": "delete_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Threshold id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Risk threshold not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an admin can change thresholds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/risk-assessments/{id}": {
+      "get": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "Get a risk assessment",
+        "description": "One risk assessment.",
+        "operationId": "get_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk assessment id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Risk assessment not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "Edit a risk assessment",
+        "description": "Officer or admin. The level is calculated again and the source becomes MANUAL.",
+        "operationId": "update_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk assessment id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskAssessmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Forest & Biodiversity is not available",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Forest & Biodiversity sent an invalid answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data, or riskLevel does not match the score",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk assessment, forest zone or weather record not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Updated",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "Delete a risk assessment",
+        "description": "Officer or admin.",
+        "operationId": "delete_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk assessment id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Risk assessment not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/weather-records": {
+      "get": {
+        "tags": [
+          "Weather records"
+        ],
+        "summary": "List weather records",
+        "description": "All weather records.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WeatherRecordResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Weather records"
+        ],
+        "summary": "Add a weather record",
+        "description": "Officer or admin. The forest zone is checked with Forest & Biodiversity.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeatherRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Forest & Biodiversity is not available",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Forest & Biodiversity sent an invalid answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Forest zone not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeatherRecordResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/risk-thresholds": {
+      "get": {
+        "tags": [
+          "Risk thresholds"
+        ],
+        "summary": "List thresholds",
+        "description": "The configured ranges. A score outside every range uses the default limits.",
+        "operationId": "list_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RiskThresholdResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Risk thresholds"
+        ],
+        "summary": "Add a threshold",
+        "description": "Admin only. One range per level, without overlap, in the order LOW, MODERATE, HIGH, VERY_HIGH.",
+        "operationId": "create_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskThresholdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskThresholdResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an admin can change thresholds",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The level already has a threshold, or the ranges overlap",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/risk-assessments": {
+      "get": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "List risk assessments",
+        "description": "All risk assessments.",
+        "operationId": "list_2",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RiskAssessmentResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "Add a risk assessment by hand",
+        "description": "Officer or admin. The level is calculated from the score with the thresholds, so riskLevel can be left out. The source is MANUAL.",
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskAssessmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Forest & Biodiversity is not available",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Forest & Biodiversity sent an invalid answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data, or riskLevel does not match the score",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessmentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Forest zone or weather record not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/risk-assessments/calculate": {
+      "post": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "Calculate the risk from a weather record",
+        "description": "Officer or admin. Analytics predicts the score; if it is not available, local rules are used. Calculating the same record again updates its assessment.",
+        "operationId": "calculate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalculateRiskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "409": {
+            "description": "The weather record has no forest zone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Weather record or forest zone not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "weatherRecordId is missing or not positive",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Calculated",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalculatedRiskResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/risk-assessments/latest": {
+      "get": {
+        "tags": [
+          "Risk assessments"
+        ],
+        "summary": "Get the latest risk of a forest zone",
+        "description": "Used by Incidents to show the fire risk of a zone. The most recent assessment date wins.",
+        "operationId": "latest",
+        "parameters": [
+          {
+            "name": "forestZoneId",
+            "in": "query",
+            "description": "Forest zone id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 5
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "This zone has no risk assessment",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestRiskAssessmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "forestZoneId is missing or not positive",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
     "/hello": {
       "get": {
         "tags": [
@@ -37,12 +1079,371 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     }
   },
   "components": {
     "schemas": {
+      "WeatherRecordRequest": {
+        "required": [
+          "forestZoneId",
+          "humidityPercent",
+          "rainfallMm",
+          "recordedAt",
+          "temperatureCelsius",
+          "windSpeedKph"
+        ],
+        "type": "object",
+        "properties": {
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 5
+          },
+          "temperatureCelsius": {
+            "maximum": 100.0,
+            "exclusiveMaximum": false,
+            "minimum": -100.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "description": "Temperature in °C",
+            "example": 38.5
+          },
+          "humidityPercent": {
+            "maximum": 100.0,
+            "exclusiveMaximum": false,
+            "minimum": 0.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "description": "Air humidity in %",
+            "example": 18
+          },
+          "windSpeedKph": {
+            "maximum": 400.0,
+            "exclusiveMaximum": false,
+            "minimum": 0.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "description": "Wind speed in km/h",
+            "example": 35
+          },
+          "rainfallMm": {
+            "maximum": 1000.0,
+            "exclusiveMaximum": false,
+            "minimum": 0.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "description": "Rainfall in mm",
+            "example": 0
+          },
+          "recordedAt": {
+            "type": "string",
+            "description": "When the weather was observed, in UTC, not in the future",
+            "format": "date-time",
+            "example": "2026-12-28T12:00:00Z"
+          }
+        },
+        "description": "Weather observation to save"
+      },
+      "WeatherRecordResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id",
+            "format": "int64",
+            "example": 1
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 5
+          },
+          "temperatureCelsius": {
+            "type": "number",
+            "description": "Temperature in °C",
+            "example": 38.5
+          },
+          "humidityPercent": {
+            "type": "number",
+            "description": "Air humidity in %",
+            "example": 18
+          },
+          "windSpeedKph": {
+            "type": "number",
+            "description": "Wind speed in km/h",
+            "example": 35
+          },
+          "rainfallMm": {
+            "type": "number",
+            "description": "Rainfall in mm",
+            "example": 0
+          },
+          "recordedAt": {
+            "type": "string",
+            "description": "When the weather was observed, in UTC, not in the future",
+            "format": "date-time",
+            "example": "2026-12-28T12:00:00Z"
+          }
+        },
+        "description": "A weather observation"
+      },
+      "RiskThresholdRequest": {
+        "required": [
+          "maximumScore",
+          "minimumScore",
+          "riskLevel"
+        ],
+        "type": "object",
+        "properties": {
+          "riskLevel": {
+            "type": "string",
+            "description": "Risk level",
+            "example": "HIGH",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "VERY_HIGH"
+            ]
+          },
+          "minimumScore": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer",
+            "description": "Lowest score of the level",
+            "format": "int32",
+            "example": 55
+          },
+          "maximumScore": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer",
+            "description": "Highest score of the level",
+            "format": "int32",
+            "example": 74
+          }
+        },
+        "description": "Score range to save"
+      },
+      "RiskThresholdResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id",
+            "format": "int64",
+            "example": 1
+          },
+          "riskLevel": {
+            "type": "string",
+            "description": "Risk level",
+            "example": "HIGH",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "VERY_HIGH"
+            ]
+          },
+          "minimumScore": {
+            "type": "integer",
+            "description": "Lowest score of the level",
+            "format": "int32",
+            "example": 55
+          },
+          "maximumScore": {
+            "type": "integer",
+            "description": "Highest score of the level",
+            "format": "int32",
+            "example": 74
+          }
+        },
+        "description": "Score range of a risk level"
+      },
+      "RiskAssessmentRequest": {
+        "required": [
+          "assessedAt",
+          "forestZoneId",
+          "riskScore"
+        ],
+        "type": "object",
+        "properties": {
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 5
+          },
+          "riskScore": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer",
+            "description": "Fire risk from 0 (none) to 100 (extreme)",
+            "format": "int32",
+            "example": 72
+          },
+          "riskLevel": {
+            "type": "string",
+            "description": "Optional: calculated from the score",
+            "example": "HIGH",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "VERY_HIGH"
+            ]
+          },
+          "assessedAt": {
+            "type": "string",
+            "description": "Date of the assessment, in UTC, not in the future",
+            "format": "date-time",
+            "example": "2026-12-28T12:00:00Z"
+          },
+          "weatherRecordId": {
+            "type": "integer",
+            "description": "Weather record used, if any",
+            "format": "int64",
+            "example": 1
+          }
+        },
+        "description": "Risk assessment to save"
+      },
+      "RiskAssessmentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id",
+            "format": "int64",
+            "example": 1
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 5
+          },
+          "riskScore": {
+            "type": "integer",
+            "description": "Fire risk from 0 (none) to 100 (extreme)",
+            "format": "int32",
+            "example": 72
+          },
+          "riskLevel": {
+            "type": "string",
+            "description": "Risk level",
+            "example": "HIGH",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "VERY_HIGH"
+            ]
+          },
+          "assessedAt": {
+            "type": "string",
+            "description": "Date of the assessment, in UTC, not in the future",
+            "format": "date-time",
+            "example": "2026-12-28T12:00:00Z"
+          },
+          "weatherRecordId": {
+            "type": "integer",
+            "description": "Weather record used, if any",
+            "format": "int64",
+            "example": 1
+          },
+          "source": {
+            "type": "string",
+            "description": "MANUAL: typed by a person, ANALYTICS: predicted, RULES: local rules",
+            "example": "ANALYTICS",
+            "enum": [
+              "MANUAL",
+              "ANALYTICS",
+              "RULES"
+            ]
+          }
+        },
+        "description": "A risk assessment"
+      },
+      "CalculateRiskRequest": {
+        "required": [
+          "weatherRecordId"
+        ],
+        "type": "object",
+        "properties": {
+          "weatherRecordId": {
+            "type": "integer",
+            "description": "Weather record id",
+            "format": "int64",
+            "example": 1
+          }
+        },
+        "description": "Weather record to calculate from"
+      },
+      "CalculatedRiskResponse": {
+        "type": "object",
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/RiskAssessmentResponse"
+          },
+          "source": {
+            "type": "string",
+            "description": "ANALYTICS or RULES",
+            "example": "ANALYTICS"
+          },
+          "modelVersion": {
+            "type": "string",
+            "description": "Model or rules version that gave the score"
+          }
+        },
+        "description": "Result of a calculation"
+      },
+      "LatestRiskAssessmentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Id",
+            "format": "int64",
+            "example": 1
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 5
+          },
+          "riskLevel": {
+            "type": "string",
+            "description": "Risk level",
+            "example": "HIGH",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "VERY_HIGH"
+            ]
+          },
+          "riskScore": {
+            "type": "integer",
+            "description": "Fire risk from 0 (none) to 100 (extreme)",
+            "format": "int32",
+            "example": 72
+          },
+          "assessedAt": {
+            "type": "string",
+            "description": "Date of the assessment, in UTC, not in the future",
+            "format": "date-time",
+            "example": "2026-12-28T12:00:00Z"
+          }
+        },
+        "description": "Latest fire risk of a zone"
+      },
       "ServiceIdentity": {
         "type": "object",
         "properties": {
@@ -74,6 +1475,43 @@
           }
         },
         "description": "Identity of the instance that answered the request."
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "description": "Keycloak access token of a signed-in user. Paste the token only, without the word Bearer.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }

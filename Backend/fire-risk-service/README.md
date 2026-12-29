@@ -10,6 +10,20 @@
 
 The gateway removes the `/fire-risk` prefix and routes requests to this service through Eureka. For example, `/fire-risk/hello` is forwarded to `/hello` on port 8082. Domain CRUD endpoints are listed below and appear in the Fire Risk OpenAPI document.
 
+## Docker
+
+With Docker Desktop running and `resource-db` (the shared PostgreSQL), Eureka and the Gateway started, stop the
+IntelliJ run of this service (both use port 8082), then from the repository root:
+
+```powershell
+docker compose -f Backend/compose.fire-risk.yml up -d --build
+docker compose -f Backend/compose.fire-risk.yml logs --tail 100 fire-risk-service
+docker compose -f Backend/compose.fire-risk.yml stop
+```
+
+The container uses the same `fire_risk_db` as the IntelliJ run. It reaches PostgreSQL, Eureka, Forest and Analytics
+through `host.docker.internal` (`REVERDE_DOCKER_HOST`, see `DockerHostConfig`).
+
 ## PostgreSQL
 
 Fire Risk uses its own `fire_risk_db` database on the shared project PostgreSQL server at

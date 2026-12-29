@@ -11,8 +11,8 @@
 <div class="fr-page">
   <div class="fr-eyebrow">FIRE RISK &amp; WEATHER</div>
   <h1>Fire risk</h1>
-  <div class="fr-who"><span>{{auth.user()?.name}} · {{roleLabels[auth.user()!.role]}}</span>
-    <button class="fr-link" type="button" (click)="auth.logout()">Sign out</button></div>
+  <div class="fr-who"><a class="fr-account" [href]="auth.accountUrl()" target="_blank" rel="noopener">{{auth.user()?.name}} · {{roleLabels[auth.user()!.role]}}</a>
+    <span>@if(auth.isAdmin()){<a class="fr-link" [href]="auth.accountsAdminUrl()" target="_blank" rel="noopener">Accounts ↗</a>}<button class="fr-link" type="button" (click)="auth.logout()">Sign out</button></span></div>
 
   <div class="fr-tabs" role="tablist">
     <button type="button" role="tab" [class.active]="section()==='risk'" (click)="section.set('risk')">Latest risk</button>
