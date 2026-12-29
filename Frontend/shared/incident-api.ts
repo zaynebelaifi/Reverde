@@ -29,7 +29,6 @@ export class IncidentApi {
   zoneRisks(zoneIds: number[]) { return this.call(this.http.get<FireRiskContext[]>(this.url('/fire-incidents/fire-risk'), { params: { forestZoneIds: zoneIds.join(',') } }), 20000); }
   history(id: number) { return this.call(this.http.get<IncidentEvent[]>(this.url(`/fire-incidents/${id}/history`))); }
   photos(id: number) { return this.call(this.http.get<IncidentPhoto[]>(this.url(`/fire-incidents/${id}/photos`))); }
-  /** Saved first, then analysed by analytics-service, which can take a few seconds: allow 40s. */
   uploadPhoto(id: number, file: Blob, name: string, capture: PhotoCapture) {
     const form = new FormData();
     form.append('image', file, name);
@@ -42,7 +41,6 @@ export class IncidentApi {
     return this.call(this.http.post<IncidentPhoto>(this.url(`/fire-incidents/${id}/photos`), form), 40000);
   }
   reanalyzePhoto(id: number, photoId: number) { return this.call(this.http.post<IncidentPhoto>(this.url(`/fire-incidents/${id}/photos/${photoId}/analysis`), null), 40000); }
-  /** The photo itself. Fetched with the login token (an <img src> could not send it), then shown from a blob: URL. */
   photoBlob(id: number, photoId: number) { return this.call(this.http.get(this.url(`/fire-incidents/${id}/photos/${photoId}/file`), { responseType: 'blob' }), 30000); }
   sameFire(id: number) { return this.call(this.http.get<SameFire>(this.url(`/fire-incidents/${id}/same-fire`)), 20000); }
 }

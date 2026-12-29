@@ -4,7 +4,6 @@ export interface IncidentForestZone {
 }
 export interface FireIncident {
   id: number; forestZoneId: number; fireDate: string; latitude: number; longitude: number; status: IncidentStatus;
-  /** Keycloak user id and name of who reported it; null for reports made before login existed. */
   reportedBy?: string | null; reporterName?: string | null;
 }
 export interface DamageAssessment {
@@ -14,7 +13,6 @@ export interface IncidentDraft { forestZoneId: number | null; fireDate: string; 
 export interface AssessmentDraft { incidentId: number | null; burnedAreaHa: number | null; severity: string; notes: string; }
 export interface IncidentFilter { query: string; status: IncidentStatus | ''; from: string; to: string; sort: 'newest' | 'oldest' | 'risk'; }
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'VERY_HIGH';
-/** Fire risk of a forest zone, from fire-risk-service through incident-service (officers only). */
 export interface FireRiskContext {
   forestZoneId: number; status: 'AVAILABLE' | 'STALE' | 'NO_ASSESSMENT' | 'UNAVAILABLE';
   riskLevel: RiskLevel | null; riskScore: number | null; assessedAt: string | null; assessmentId: number | null; message: string | null;
@@ -23,7 +21,6 @@ const RISK_RANK: Record<RiskLevel, number> = { LOW: 1, MODERATE: 2, HIGH: 3, VER
 export function riskLabel(level: string | null | undefined): string {
   return level === 'VERY_HIGH' ? 'Very high' : level ? level.charAt(0) + level.slice(1).toLowerCase() : '';
 }
-/** Higher for more dangerous zones; 0 when Fire Risk has no usable assessment. */
 export function riskRank(risk: FireRiskContext | undefined): number { return risk?.riskLevel ? RISK_RANK[risk.riskLevel] ?? 0 : 0; }
 export const INCIDENT_STATUSES: IncidentStatus[] = ['REPORTED', 'VERIFIED', 'CLOSED'];
 export function localToday(): string {
@@ -42,7 +39,6 @@ export function filterIncidents(items: FireIncident[], filter: IncidentFilter, r
     .sort((a, b) => (filter.sort === 'risk' ? riskRank(risks[b.forestZoneId]) - riskRank(risks[a.forestZoneId]) : 0)
       || (filter.sort === 'oldest' ? 1 : -1) * (a.fireDate.localeCompare(b.fireDate) || a.id - b.id));
 }
-/** ReVerde only covers Tunisian forests: incidents must be inside Tunisia's bounding box (same rule as incident-service). */
 export const TUNISIA = { minLatitude: 30.2, maxLatitude: 37.6, minLongitude: 7.5, maxLongitude: 11.6 } as const;
 export function incidentValidation(value: IncidentDraft, today = localToday()): string {
   if (!Number.isSafeInteger(value.forestZoneId) || (value.forestZoneId ?? 0) <= 0) return 'Choose a forest zone.';
@@ -72,11 +68,8 @@ export function incidentProblem(status: number, value: unknown): string {
   return 'The request failed. Please try again.';
 }
 
-// ---------------------------------------------------------------- photos checked by analytics-service
-
 export type IncidentEventType = 'REPORTED' | 'FIRE_RISK_AT_REPORT' | 'EDITED' | 'VERIFIED' | 'CLOSED' | 'PHOTO_ADDED' | 'PHOTO_REANALYZED'
   | 'ASSESSMENT_ADDED' | 'ASSESSMENT_EDITED' | 'ASSESSMENT_DELETED';
-/** One line of an incident's history (GET /fire-incidents/{id}/history). actorRole SERVICE = another microservice. */
 export interface IncidentEvent {
   id: number; incidentId: number; type: IncidentEventType; occurredAt: string;
   actorId: string | null; actorName: string | null; actorRole: string; details: string | null;
@@ -88,7 +81,6 @@ export const EVENT_LABELS: Record<IncidentEventType, string> = {
 };
 export type PhotoAnalysisStatus = 'PENDING' | 'DONE' | 'FAILED';
 export type PhotoReview = 'FIRE_LIKELY' | 'NEEDS_REVIEW' | 'PENDING' | 'FAILED';
-/** LIVE_CAMERA: captured by the in-page webcam. FILE: a phone camera picture or a picked file. */
 export type PhotoSource = 'LIVE_CAMERA' | 'FILE';
 export interface PhotoWarning { code: string; message: string; }
 export interface IncidentPhoto {
@@ -107,7 +99,6 @@ export interface SameFire { incidentId: number; possibleSameFire: FireIncident[]
 export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
-/** When the photo was taken: the file's own time from the camera, never later than now (phone clocks drift). */
 export function captureTime(lastModified: number, now = Date.now()): string {
   const time = Number.isFinite(lastModified) && lastModified > 0 ? Math.min(lastModified, now) : now;
   return new Date(time).toISOString();
@@ -119,7 +110,6 @@ export function photoValidation(file: { type: string; size: number } | null): st
   if (file.size > MAX_PHOTO_BYTES) return 'The photo is larger than 10 MB.';
   return '';
 }
-/** Short text for the officer; the model judges the picture only, never whether the incident is real. */
 export function photoVerdict(photo: Pick<IncidentPhoto, 'analysis'>): { text: string; tone: 'good' | 'warn' | 'neutral' } {
   const a = photo.analysis;
   if (a.status === 'PENDING') return { text: 'Analysis pending', tone: 'neutral' };
@@ -128,7 +118,6 @@ export function photoVerdict(photo: Pick<IncidentPhoto, 'analysis'>): { text: st
   const label = a.label === 'NO_FIRE' ? 'No fire seen' : a.label === 'SMOKE' ? 'Smoke seen' : 'Fire seen';
   return { text: label + percent, tone: a.review === 'FIRE_LIKELY' ? 'good' : 'warn' };
 }
-/** A clear message for each reason the browser can refuse the webcam. */
 export function webcamProblem(errorName: string): string {
   switch (errorName) {
     case 'NotAllowedError': case 'SecurityError': return 'Camera access was refused. Allow the camera with the icon in the browser\'s address bar, then try again.';
@@ -139,9 +128,7 @@ export function webcamProblem(errorName: string): string {
   }
 }
 
-/** Which device a photo is taken with, for the "allow location" instructions. */
 export type LocationDevice = 'computer' | 'phone';
-/** Why the location could not be read before a photo, in words for the reporter. Codes: 1 refused, 2 unavailable, 3 timeout. */
 export function locationProblem(code: number | 'unsupported' | 'insecure', device: LocationDevice): string {
   const allow = device === 'phone'
     ? 'Open your phone\'s Settings → Apps → ReVerde → Permissions → Location, choose "Allow", turn on Location, then try again.'

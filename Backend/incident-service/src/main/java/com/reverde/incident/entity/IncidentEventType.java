@@ -1,9 +1,7 @@
 package com.reverde.incident.entity;
 
-
 public enum IncidentEventType {
     REPORTED,
-
     FIRE_RISK_AT_REPORT,
     EDITED,
     VERIFIED,

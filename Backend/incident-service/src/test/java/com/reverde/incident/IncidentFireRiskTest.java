@@ -32,7 +32,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Fire risk from fire-risk-service: shown to officers, recorded at report time, never blocking. */
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -117,13 +116,13 @@ class IncidentFireRiskTest {
         FireRiskClient client = mock(FireRiskClient.class);
         FireRiskLookup lookup = new FireRiskLookup(client);
         when(client.latest(1L)).thenReturn(new LatestRiskResponse(1L, 1L, "HIGH", 70, ASSESSED));
-        when(client.latest(2L)).thenReturn(new LatestRiskResponse(2L, 99L, "HIGH", 70, ASSESSED)); // wrong zone
-        when(client.latest(3L)).thenReturn(new LatestRiskResponse(3L, 3L, "EXTREME", 70, ASSESSED)); // unknown level
+        when(client.latest(2L)).thenReturn(new LatestRiskResponse(2L, 99L, "HIGH", 70, ASSESSED));
+        when(client.latest(3L)).thenReturn(new LatestRiskResponse(3L, 3L, "EXTREME", 70, ASSESSED));
 
         assertThat(lookup.forZone(1L, LocalDate.parse("2026-11-03")).status()).isEqualTo(FireRiskContext.Status.AVAILABLE);
         assertThat(lookup.forZone(1L, LocalDate.parse("2026-11-20")).status()).isEqualTo(FireRiskContext.Status.STALE);
         assertThat(lookup.forZone(2L, null).status()).isEqualTo(FireRiskContext.Status.UNAVAILABLE);
         assertThat(lookup.forZone(3L, null).status()).isEqualTo(FireRiskContext.Status.UNAVAILABLE);
-        verify(client, times(1)).latest(1L); // second lookup of zone 1 came from the cache
+        verify(client, times(1)).latest(1L);
     }
 }

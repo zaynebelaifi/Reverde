@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { IncidentApi } from './incident-api';
 import { FireIncident, FireRiskContext, riskLabel } from './incident-model';
 
-/** Officers only: fire risk of the incident's zone, from Fire Risk (Emna's service) through incident-service. */
 @Component({
   selector: 'app-fire-risk-card', standalone: true, imports: [CommonModule],
   template: `

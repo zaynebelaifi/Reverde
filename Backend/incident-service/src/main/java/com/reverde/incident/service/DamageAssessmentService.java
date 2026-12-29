@@ -33,7 +33,6 @@ public class DamageAssessmentService {
         this.fireIncidentRepository = fireIncidentRepository;
     }
 
-    // CREATE
     public DamageAssessment createAssessment(
             DamageAssessmentRequest request) {
 
@@ -55,12 +54,11 @@ public class DamageAssessmentService {
         return "Assessment #" + a.getId() + ": " + a.getBurnedAreaHa() + " ha burned, severity " + a.getSeverity();
     }
 
-    // READ ALL
     @Transactional(readOnly = true)
     public List<DamageAssessment> getAllAssessments() {
 
         Caller caller = Caller.current();
-        if (caller.isReporter()) { // only the assessments of their own reports
+        if (caller.isReporter()) {
             java.util.Set<Long> own = fireIncidentRepository.findAll().stream()
                     .filter(incident -> caller.userId().equals(incident.getReportedBy()))
                     .map(com.reverde.incident.entity.FireIncident::getId)
@@ -70,7 +68,6 @@ public class DamageAssessmentService {
         return damageAssessmentRepository.findAll();
     }
 
-    // READ BY ID
     @Transactional(readOnly = true)
     public DamageAssessment getAssessmentById(Long id) {
 
@@ -81,7 +78,6 @@ public class DamageAssessmentService {
                 ));
     }
 
-    // READ BY INCIDENT ID
     @Transactional(readOnly = true)
     public List<DamageAssessment> getAssessmentsByIncidentId(
             Long incidentId) {
@@ -91,7 +87,6 @@ public class DamageAssessmentService {
         return damageAssessmentRepository.findByIncidentId(incidentId);
     }
 
-    // UPDATE
     public DamageAssessment updateAssessment(
             Long id, DamageAssessmentRequest request) {
 
@@ -114,7 +109,6 @@ public class DamageAssessmentService {
         return saved;
     }
 
-    // DELETE
     public void deleteAssessment(Long id) {
 
         DamageAssessment assessment = getAssessmentById(id);
@@ -123,7 +117,6 @@ public class DamageAssessmentService {
         history.record(assessment.getIncidentId(), IncidentEventType.ASSESSMENT_DELETED, describe(assessment));
     }
 
-    // VALIDATE INCIDENT
     private void validateIncident(Long incidentId) {
 
         if (!fireIncidentRepository.existsById(incidentId)) {

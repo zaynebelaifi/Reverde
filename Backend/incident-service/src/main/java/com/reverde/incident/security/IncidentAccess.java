@@ -7,12 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Who may do what with incidents:
- * - REPORTER: report fires, see and photograph their own reports, edit them while still REPORTED.
- * - OFFICER / ADMIN: everything (see all, verify, close, delete, damage assessments, re-analyse photos).
- * - Other microservices (no user headers): unchanged, full read access as before.
- */
 @Component
 public class IncidentAccess {
 

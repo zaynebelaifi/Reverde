@@ -15,7 +15,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The user comes from the gateway as X-User-Id / X-User-Name / X-User-Role. */
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -68,7 +67,6 @@ class IncidentAccessTest {
         mvc.perform(as(get("/fire-incidents/" + theirs + "/photos"), 10, "Sami", "REPORTER")).andExpect(status().isForbidden());
         mvc.perform(as(get("/api/incidents/" + mine).with(RecoveryTestAuthentication.serviceJwt()), 10, "Sami", "REPORTER")).andExpect(status().isForbidden());
 
-        // Officers see everything.
         mvc.perform(as(get("/fire-incidents"), 1, "Officer", "OFFICER")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
         mvc.perform(as(get("/fire-incidents/" + theirs), 1, "Officer", "OFFICER")).andExpect(status().isOk());
@@ -90,7 +88,6 @@ class IncidentAccessTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("VERIFIED"));
         mvc.perform(as(post("/damage-assessments"), 2, "Admin", "ADMIN")
                 .contentType(MediaType.APPLICATION_JSON).content(assessment)).andExpect(status().isCreated());
-        // The reporter sees the assessment of their own report only.
         mvc.perform(as(get("/damage-assessments"), 20, "Sami", "REPORTER")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
         mvc.perform(as(get("/damage-assessments"), 21, "Other", "REPORTER")).andExpect(status().isOk())

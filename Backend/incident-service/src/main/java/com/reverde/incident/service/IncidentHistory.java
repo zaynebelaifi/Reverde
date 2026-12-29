@@ -9,10 +9,6 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Records who did what to an incident, and when. Called inside the same transaction as the change itself,
- * so a change that fails leaves no history line, and a saved change always has one.
- */
 @Service
 @Transactional
 public class IncidentHistory {
@@ -36,7 +32,6 @@ public class IncidentHistory {
         return events.findByIncidentIdOrderByOccurredAtAscIdAsc(incidentId);
     }
 
-    /** The history belongs to the incident: deleted with it. */
     public void deleteFor(Long incidentId) {
         events.deleteByIncidentId(incidentId);
         events.flush();

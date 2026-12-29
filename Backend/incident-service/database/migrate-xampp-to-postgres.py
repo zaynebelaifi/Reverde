@@ -1,4 +1,3 @@
-"""One-time, non-destructive import into an empty Docker PostgreSQL incident_db."""
 from pathlib import Path
 import base64
 import datetime

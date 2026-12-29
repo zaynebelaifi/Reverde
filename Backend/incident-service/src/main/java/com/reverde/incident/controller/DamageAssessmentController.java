@@ -1,10 +1,12 @@
 package com.reverde.incident.controller;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import com.reverde.incident.dto.DamageAssessmentRequest;
 import com.reverde.incident.entity.DamageAssessment;
 import com.reverde.incident.service.DamageAssessmentService;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
@@ -34,10 +36,14 @@ public class DamageAssessmentController {
         this.access = access;
     }
 
-    // CREATE
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create a damage assessment")
+    @Operation(summary = "Create a damage assessment",
+            description = "OFFICER or ADMIN. The incident must exist. An incident can have several assessments.")
+    @ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid data: the errors field lists what to correct")
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    @ApiResponse(responseCode = "404", description = "Incident not found")
     public DamageAssessment createAssessment(
             @Valid @RequestBody DamageAssessmentRequest request) {
 
@@ -45,41 +51,51 @@ public class DamageAssessmentController {
         return damageAssessmentService.createAssessment(request);
     }
 
-    // READ ALL
     @GetMapping
-    @Operation(summary = "Retrieve all damage assessments")
+    @Operation(summary = "Retrieve all damage assessments",
+            description = "A REPORTER only gets the assessments of their own reports.")
     public List<DamageAssessment> getAllAssessments() {
 
         return damageAssessmentService.getAllAssessments();
     }
 
-    // READ BY ID
     @GetMapping("/{id}")
-    @Operation(summary = "Retrieve a damage assessment by ID")
+    @Operation(summary = "Retrieve a damage assessment by ID",
+            description = "A REPORTER can only open the assessments of their own reports (403).")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "A reporter can only open their own reports")
+    @ApiResponse(responseCode = "404", description = "Damage assessment not found")
     public DamageAssessment getAssessmentById(
-            @PathVariable Long id) {
+            @Parameter(description = "Assessment id", example = "1") @PathVariable Long id) {
 
         DamageAssessment assessment = damageAssessmentService.getAssessmentById(id);
         access.requireView(incidents.getIncidentById(assessment.getIncidentId()));
         return assessment;
     }
 
-    // UPDATE
     @PutMapping("/{id}")
-    @Operation(summary = "Update a damage assessment")
+    @Operation(summary = "Update a damage assessment",
+            description = "OFFICER or ADMIN only.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid data: the errors field lists what to correct")
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    @ApiResponse(responseCode = "404", description = "Damage assessment or incident not found")
     public DamageAssessment updateAssessment(
-            @PathVariable Long id,
+            @Parameter(description = "Assessment id", example = "1") @PathVariable Long id,
             @Valid @RequestBody DamageAssessmentRequest request) {
 
         access.requireReviewer("change damage assessments");
         return damageAssessmentService.updateAssessment(id, request);
     }
 
-    // DELETE
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Delete a damage assessment")
-    public void deleteAssessment(@PathVariable Long id) {
+    @Operation(summary = "Delete a damage assessment",
+            description = "OFFICER or ADMIN only.")
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    @ApiResponse(responseCode = "404", description = "Damage assessment not found")
+    public void deleteAssessment(@Parameter(description = "Assessment id", example = "1") @PathVariable Long id) {
 
         access.requireReviewer("delete damage assessments");
         damageAssessmentService.deleteAssessment(id);

@@ -26,19 +26,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Photo evidence for incidents. The photo is always saved first; analytics-service is asked afterwards,
- * so a slow or stopped Analytics never loses a report: the analysis just stays PENDING and can be retried.
- * Nothing here changes the incident status: the officer verifies.
- */
 @Service
 public class IncidentPhotoService {
     static final int MAX_PHOTOS_PER_INCIDENT = 10;
     static final int SAME_PICTURE_MAX_DISTANCE = 10;
     static final double SAME_FIRE_MAX_HOURS = 6;
-    /** A photo taken more than this long before it was sent is probably not of the fire happening now. */
     static final Duration MAX_CAPTURE_DELAY = Duration.ofMinutes(60);
-    /** A photo taken further than this from the reported location is probably not of this fire. */
     static final double MAX_CAPTURE_DISTANCE_KM = 5;
 
     private final IncidentPhotoRepository photos;
@@ -121,7 +114,6 @@ public class IncidentPhotoService {
         return storage.read(photo.getStorageName());
     }
 
-    /** Ask Analytics again, for example after it was down or after the model was trained. */
     public IncidentPhotoResponse reanalyze(Long incidentId, Long photoId) {
         IncidentPhoto photo = require(incidentId, photoId);
         analyze(photo, storage.read(photo.getStorageName()));
@@ -131,14 +123,12 @@ public class IncidentPhotoService {
         return toResponse(saved, incidentService.getIncidentById(incidentId), fingerprintedPhotos());
     }
 
-    /** " · FIRE 98% (fire-resnet18-v1)", or why there is no result. */
     private static String analysisText(IncidentPhoto photo) {
         if (photo.getLabel() == null || photo.getConfidence() == null) return " · not analysed (Analytics unavailable)";
         return " · " + photo.getLabel() + " " + Math.round(photo.getConfidence() * 100) + "%"
                 + (photo.getModelVersion() == null ? "" : " (" + photo.getModelVersion() + ")");
     }
 
-    /** Incidents from the day before to the day after that are probably the same fire, according to Analytics. */
     public SameFireResponse sameFire(Long incidentId, double maxDistanceKm) {
         if (maxDistanceKm <= 0 || maxDistanceKm > 50) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "maxDistanceKm must be between 0 and 50.");
@@ -188,14 +178,12 @@ public class IncidentPhotoService {
             recordCamera(photo, prediction.camera());
         } catch (AnalyticsClient.Unavailable exception) {
             photo.markPending("Analytics unavailable: " + exception.getMessage());
-            // The model may be missing or busy while fingerprints still work: keep duplicate detection going.
             if (photo.getFingerprint() == null || !photo.isCameraChecked()) {
                 try {
                     AnalyticsClient.Fingerprint result = analytics.fingerprint(bytes, name, photo.getContentType());
                     photo.setFingerprint(result.fingerprint());
                     recordCamera(photo, result.camera());
                 } catch (RuntimeException ignored) {
-                    // Retried with the analysis later.
                 }
             }
         } catch (AnalyticsClient.Rejected exception) {
@@ -239,10 +227,6 @@ public class IncidentPhotoService {
                 warnings(photo, incident, matches));
     }
 
-    /**
-     * Reasons to doubt that this photo shows this fire. Each one is a hint for the officer: none rejects the
-     * photo, and a genuine photo can trigger one (for example when GPS was refused on the phone).
-     */
     static List<IncidentPhotoResponse.Warning> warnings(IncidentPhoto photo, FireIncident incident,
                                                         List<DuplicateMatch> duplicates) {
         List<IncidentPhotoResponse.Warning> warnings = new ArrayList<>();
@@ -264,7 +248,6 @@ public class IncidentPhotoService {
             }
         }
         if (photo.isCameraChecked()) {
-            // A live webcam picture is built by the browser and never has camera data: not suspicious.
             if (!hasCameraData(photo) && photo.getSource() != PhotoSource.LIVE_CAMERA) {
                 warnings.add(warning("NO_CAMERA_DATA", "The file has no camera information: "
                         + "typical of internet images, screenshots or edited photos."));
@@ -298,7 +281,6 @@ public class IncidentPhotoService {
         return photo.getCameraTakenAt() != null || photo.getCameraMake() != null || photo.getCameraModel() != null;
     }
 
-    /** The day part of the camera time ("2026-12-13T14:20:05+01:00" -> 2026-12-13); null if unreadable. */
     static java.time.LocalDate cameraDay(String takenAt) {
         if (takenAt == null || takenAt.length() < 10) {
             return null;
@@ -318,7 +300,6 @@ public class IncidentPhotoService {
         return hours >= 1 ? hours + " h " + delay.toMinutesPart() + " min" : delay.toMinutes() + " min";
     }
 
-    /** Great-circle (haversine) distance in kilometres. */
     static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
         double dLat = Math.toRadians(lat2 - lat1);
         double dLon = Math.toRadians(lon2 - lon1);
@@ -335,7 +316,6 @@ public class IncidentPhotoService {
         return fire && photo.getConfidence() >= reviewThreshold ? "FIRE_LIKELY" : "NEEDS_REVIEW";
     }
 
-    /** Differing bits between two 64-bit fingerprints written as 16 hex characters; -1 if unreadable. */
     static int distance(String first, String second) {
         try {
             return Long.bitCount(Long.parseUnsignedLong(first, 16) ^ Long.parseUnsignedLong(second, 16));

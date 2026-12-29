@@ -1,5 +1,6 @@
 package com.reverde.incident.entity;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,34 +15,41 @@ import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "fire_incidents")
+@Schema(description = "A fire incident")
 public class FireIncident {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Schema(description = "Incident id", example = "25")
     private Long id;
 
-    // Forest zones belong to forest-biodiversity-service, so reference them by ID.
     @Column(name = "forest_zone_id", nullable = false)
+    @Schema(description = "Forest zone id, from Forest & Biodiversity", example = "7")
     private Long forestZoneId;
 
     @Column(name = "fire_date", nullable = false)
+    @Schema(description = "Day of the fire, not in the future", example = "2026-12-28")
     private LocalDate fireDate;
 
     @Column(nullable = false)
+    @Schema(description = "Latitude, in Tunisia: 30.2 to 37.6", example = "36.7775")
     private Double latitude;
 
     @Column(nullable = false)
+    @Schema(description = "Longitude, in Tunisia: 7.5 to 11.6", example = "8.6880")
     private Double longitude;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 16)
+    @Schema(description = "REPORTED, then VERIFIED, then CLOSED", example = "REPORTED")
     private IncidentStatus status = IncidentStatus.REPORTED;
 
-
     @Column(name = "reported_by", length = 64)
+    @Schema(description = "Keycloak id of the reporter")
     private String reportedBy;
 
     @Column(name = "reporter_name", length = 100)
+    @Schema(description = "Name of the reporter", example = "Lou")
     private String reporterName;
 
     public FireIncident() {
