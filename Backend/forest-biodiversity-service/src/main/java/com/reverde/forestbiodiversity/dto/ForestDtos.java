@@ -29,5 +29,7 @@ public final class ForestDtos {
     public record ObservationRequest(@NotNull Long forestZoneId, @NotNull Long speciesId,
         @NotNull LocalDateTime observedAt, @Size(max = 1000) String notes) { }
     public record ObservationResponse(Long id, Long forestZoneId, String forestZoneName, Long speciesId,
-        String speciesCommonName, String speciesScientificName, LocalDateTime observedAt, String notes) { }
+        String speciesCommonName, String speciesScientificName, LocalDateTime observedAt, String notes,
+        String submittedBy, String reviewStatus) { }
+    public record ObservationReviewRequest(@NotBlank String status) { }
 }

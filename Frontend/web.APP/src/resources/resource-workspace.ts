@@ -1,11 +1,12 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { AuthSession } from '../../../shared/auth-session';
 import { ResourceApi, ResourceError } from '../../../shared/resource-api';
 import {
   Allocation, AllocationRequest, AllocationStatus, AllocationUpdate, CONDITIONS, Category, CategoryRequest, Equipment,
   EquipmentCondition, EquipmentRequest, InventoryStats, Page, RecoveryProjectRef, STATUSES, conditionLabel, emptyAllocation, emptyEquipment,
-  isAllocatable, projectLabel, stockLevel, utilisation
+  isAllocatable, projectLabel, projectsProblem, stockLevel, utilisation
 } from '../../../shared/resource-model';
 
 type Tab = 'dashboard' | 'equipment' | 'allocations' | 'categories';
@@ -29,6 +30,7 @@ interface Toast { id: number; tone: 'success' | 'error'; text: string; }
 })
 export class ResourceWorkspace implements OnInit {
   private readonly api = inject(ResourceApi);
+  readonly auth = inject(AuthSession);
   readonly conditions = CONDITIONS;
   readonly statuses = STATUSES;
   readonly conditionLabel = conditionLabel;
@@ -56,6 +58,8 @@ export class ResourceWorkspace implements OnInit {
   readonly allocatable = signal<Equipment[]>([]);
   /** Projects read from recovery-service (GET /recovery/projects), used to pick and to name projects. */
   readonly projects = signal<RecoveryProjectRef[]>([]);
+  /** Why the list is empty: not signed in, wrong role, or recovery-service down. */
+  readonly projectsError = signal('');
   readonly projectName = (id: string | null) => projectLabel(id, this.projects());
 
   readonly utilisation = computed(() => { const s = this.stats(); return s ? utilisation(s) : 0; });
@@ -98,7 +102,13 @@ export class ResourceWorkspace implements OnInit {
   private async loadEquipment() { this.equipmentPage.set(await this.api.equipment(this.equipmentFilter)); }
   private async loadAllocations() { this.allocationPage.set(await this.api.allocations(this.allocationFilter)); }
   /** Optional: the list only helps to choose; a pasted project UUID still works if it is empty. */
-  private loadProjects() { return this.api.recoveryProjects().then(list => this.projects.set(list)).catch(() => this.projects.set([])); }
+  private async loadProjects() {
+    try { this.projects.set(await this.api.recoveryProjects()); this.projectsError.set(''); }
+    catch (error) {
+      this.projects.set([]);
+      this.projectsError.set(projectsProblem(error instanceof ResourceError ? error.status : 0, !!this.auth.user()));
+    }
+  }
   private async loadAllocatable() {
     const page = await this.api.equipment({ size: 200, sort: 'name,asc' });
     this.allocatable.set(page.content.filter(item => isAllocatable(item.condition) && item.quantity > 0));

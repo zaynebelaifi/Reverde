@@ -26,6 +26,7 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 | Method | Service path | Purpose |
 | --- | --- | --- |
 | POST | /projects | Create a project |
+| GET | /notifications/incidents | List recent verified incident notifications received from Incident |
 | GET | /projects | List projects |
 | GET | /projects/search | Filter, sort and paginate projects |
 | GET | /projects/{projectId} | Get one project |
@@ -50,6 +51,31 @@ Purpose: coordinate reforestation and post-fire recovery projects.
 Public Gateway paths add the /recovery prefix, for example
 GET http://localhost:18080/recovery/projects.
 
+## Incident verified notifications
+
+Incident publishes an `IncidentVerified` JSON event to RabbitMQ exchange
+`reverde.events` with routing key `incident.verified` after an officer verifies
+a report. Recovery consumes it from durable queue `recovery.incident-verified`,
+validates the payload, and stores it in `incident_notifications`. A unique event
+ID prevents storing a redelivery twice. The queue uses a dead-letter queue after
+four failed deliveries. Officers and administrators can read notifications at
+`GET /notifications/incidents?limit=20`.
+
+Incident currently publishes after the database commit without its own outbox.
+If RabbitMQ is down at the moment of verification, Incident logs the failure
+and does not retry that publication. Once Recovery's durable queue has been
+declared, RabbitMQ retains messages while Recovery is temporarily offline.
+
+### Test the notification listener
+
+From `Backend`, start RabbitMQ with `docker compose --profile messaging up -d --wait rabbitmq`. Start Incident and Recovery, with Recovery running before the verification so its durable queue is declared. Then use an OFFICER account to change a REPORTED incident to VERIFIED. Recovery should log `Received IncidentVerified event ...`. Read the stored notification with an OFFICER or ADMIN token:
+
+```powershell
+$headers = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod "http://localhost:18080/recovery/notifications/incidents?limit=20" -Headers $headers
+```
+
+The test endpoint is also available directly at `http://localhost:8084/notifications/incidents?limit=20`. Incident sends the notification only when the status changes to VERIFIED. Its publisher currently has no outbox, so it cannot retry a publish failure that occurs while RabbitMQ is unavailable.
 ## Incident-service integration
 
 Before saving a project, Recovery validates `incidentId` by calling

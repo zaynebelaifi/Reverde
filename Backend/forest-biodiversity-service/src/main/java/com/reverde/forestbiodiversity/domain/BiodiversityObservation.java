@@ -22,14 +22,20 @@ public class BiodiversityObservation {
     private Species species;
     @Column(name = "observed_at", nullable = false) private LocalDateTime observedAt;
     @Column(length = 1000) private String notes;
+    @Column(name = "submitted_by", length = 120) private String submittedBy;
+    @Column(name = "review_status", nullable = false, length = 20) private String reviewStatus = "PENDING";
 
     protected BiodiversityObservation() {}
     public BiodiversityObservation(ForestZone forestZone, Species species, LocalDateTime observedAt, String notes) {
         this.forestZone = forestZone; this.species = species; this.observedAt = observedAt; this.notes = notes;
     }
+    public void submitter(String submittedBy) { this.submittedBy = submittedBy; }
+    public void review(String reviewStatus) { this.reviewStatus = reviewStatus; }
     public Long getId() { return id; }
     public ForestZone getForestZone() { return forestZone; }
     public Species getSpecies() { return species; }
     public LocalDateTime getObservedAt() { return observedAt; }
     public String getNotes() { return notes; }
+    public String getSubmittedBy() { return submittedBy; }
+    public String getReviewStatus() { return reviewStatus; }
 }

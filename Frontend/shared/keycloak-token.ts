@@ -12,8 +12,8 @@ export const KEYCLOAK_REALM = 'reverde';
 export const KEYCLOAK_CLIENT = 'reverde-app';
 export const STORAGE_KEY = 'reverde.session';
 export const PENDING_KEY = 'reverde.login';
-/** Gateway routes that need the login token. Other modules' routes never receive it. */
-export const TOKEN_PATHS = /^\/(incidents|recovery)\//;
+/** Gateway routes that may need the login token; the gateway controls public reads and protected writes. */
+export const TOKEN_PATHS = /^\/(incidents|recovery|fire-risk|forests)\//;
 export const ROLE_ORDER: UserRole[] = ['ADMIN', 'OFFICER', 'REPORTER'];
 
 export const ROLE_LABELS: Record<UserRole, string> = { REPORTER: 'Reporter', OFFICER: 'Officer', ADMIN: 'Administrator' };
@@ -57,6 +57,8 @@ export function keycloakBase(gatewayBase: string, page: { protocol: string; host
   if (gatewayBase) {
     try { const url = new URL(gatewayBase); protocol = url.protocol; host = url.hostname; } catch { /* keep the page's host */ }
   }
+  // On some Windows/Docker Desktop setups localhost resolves to ::1 first, while Keycloak is bound through IPv4.
+  if (host === 'localhost') host = '127.0.0.1';
   if (host.includes(':') && !host.startsWith('[')) host = `[${host}]`;
   return `${protocol}//${host}:${KEYCLOAK_PORT}`;
 }

@@ -7,6 +7,7 @@ import com.reverde.firerisk.client.ForestZoneDto;
 import com.reverde.firerisk.dto.CalculatedRiskResponse;
 import com.reverde.firerisk.dto.RiskAssessmentResponse;
 import com.reverde.firerisk.entity.RiskAssessment;
+import com.reverde.firerisk.entity.RiskAssessmentSource;
 import com.reverde.firerisk.entity.RiskLevel;
 import com.reverde.firerisk.entity.RiskThreshold;
 import com.reverde.firerisk.entity.WeatherRecord;
@@ -92,26 +93,27 @@ public class RiskCalculationService {
             modelVersion = RuleBasedRiskCalculator.MODEL_VERSION + "-local";
         }
 
-        RiskAssessment assessment = new RiskAssessment();
+        // Calculating the same weather record again updates its assessment instead of adding a duplicate.
+        RiskAssessment assessment = assessments.findFirstByWeatherRecordId(weatherRecordId).orElseGet(RiskAssessment::new);
         assessment.setForestZoneId(zoneId);
         assessment.setRiskScore(score);
         assessment.setRiskLevel(levelFor(score));
-        assessment.setAssessedAt(Instant.now());
+        // Dated with the weather, so "latest" follows the newest observation: calculating from an old record
+        // cannot replace a more recent assessment.
+        Instant now = Instant.now();
+        assessment.setAssessedAt(weather.getRecordedAt().isBefore(now) ? weather.getRecordedAt() : now);
         assessment.setWeatherRecord(weather);
+        // ANALYTICS when Analytics answered, RULES when the local formula was used instead.
+        assessment.setSource(RiskAssessmentSource.valueOf(source));
         RiskAssessment saved = assessments.save(assessment);
 
         return new CalculatedRiskResponse(new RiskAssessmentResponse(saved.getId(), saved.getForestZoneId(),
-                saved.getRiskScore(), saved.getRiskLevel(), saved.getAssessedAt(), weather.getId()),
+                saved.getRiskScore(), saved.getRiskLevel(), saved.getAssessedAt(), weather.getId(), saved.getSource()),
                 source, modelVersion);
     }
 
     /** Fire Risk owns the thresholds: the configured RiskThreshold row wins over the default cut-offs. */
     private RiskLevel levelFor(int score) {
-        for (RiskThreshold threshold : thresholds.findAll()) {
-            if (score >= threshold.getMinimumScore() && score <= threshold.getMaximumScore()) {
-                return threshold.getRiskLevel();
-            }
-        }
-        return RuleBasedRiskCalculator.defaultLevel(score);
+        return ThresholdRules.levelFor(score, thresholds.findAll());
     }
 }

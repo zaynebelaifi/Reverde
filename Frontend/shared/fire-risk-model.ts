@@ -19,6 +19,9 @@ export interface WeatherRecordRequest {
   recordedAt: string;
 }
 
+/** Where an assessment came from: typed by an officer, calculated by Analytics, or by the local rules. */
+export type RiskSource = 'MANUAL' | 'ANALYTICS' | 'RULES';
+
 export interface RiskAssessment {
   id: number;
   forestZoneId: number;
@@ -26,12 +29,14 @@ export interface RiskAssessment {
   riskLevel: RiskLevel;
   assessedAt: string;
   weatherRecordId: number | null;
+  source: RiskSource;
 }
 
 export interface RiskAssessmentRequest {
   forestZoneId: number | null;
   riskScore: number;
-  riskLevel: RiskLevel;
+  /** Optional: the server calculates the level from the score and the thresholds. */
+  riskLevel?: RiskLevel;
   assessedAt: string;
   weatherRecordId: number | null;
 }

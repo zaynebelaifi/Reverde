@@ -45,6 +45,15 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+    listener:
+      simple:
+        retry:
+          enabled: true
+          max-attempts: 4
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
+        default-requeue-rejected: false
 eureka:
   client:
     service-url:
@@ -87,4 +96,7 @@ reverde:
     enabled: ${RECOVERY_EVENTS_ENABLED:true}
     exchange: reverde.events
     project-created-routing-key: recovery.project.created
+    incident-verified-routing-key: incident.verified
+    incident-verified-queue: recovery.incident-verified
+    dead-letter-exchange: reverde.events.dlx
     outbox-poll-ms: ${RECOVERY_OUTBOX_POLL_MS:1000}

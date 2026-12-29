@@ -3,7 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
-import { BiodiversityObservation, ForestSpecies, ForestZone, ForestZoneRequest, ObservationRequest, Species, SpeciesRequest } from './forest-model';
+import { BiodiversityObservation, ForestJobs, ForestSpecies, ForestZone, ForestZoneRequest, ObservationRequest, Species, SpeciesRequest } from './forest-model';
 
 @Injectable({ providedIn: 'root' })
 export class ForestApi {
@@ -26,6 +26,11 @@ export class ForestApi {
     return this.get<BiodiversityObservation[]>(`/api/biodiversity-observations${query}`);
   }
   createObservation(body: ObservationRequest) { return this.post<BiodiversityObservation>('/api/biodiversity-observations', body); }
+  reviewObservation(id: number, status: 'APPROVED' | 'DENIED') {
+    return this.post<BiodiversityObservation>(`/api/biodiversity-observations/${id}/review`, { status });
+  }
+  forestJobs() { return this.get<ForestJobs>('/api/v1/forest/admin/jobs'); }
+  runForestJob(job: string) { return this.post<{ job: string; status: string; message: string }>(`/api/v1/forest/admin/jobs/${job}/run`, {}); }
 
   private get<T>(path: string) { return firstValueFrom(this.http.get<T>(this.url(path))); }
   private post<T>(path: string, body: unknown) { return firstValueFrom(this.http.post<T>(this.url(path), body)); }
