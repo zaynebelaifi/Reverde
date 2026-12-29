@@ -1,0 +1,94 @@
+name: Incident service
+
+on:
+  push:
+    paths:
+      - Backend/incident-service/**
+      - .github/workflows/incident-service.yml
+  pull_request:
+    paths:
+      - Backend/incident-service/**
+      - .github/workflows/incident-service.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  INCIDENT_DB_USER: incident_app
+  INCIDENT_DB_PASSWORD: ci-only
+
+defaults:
+  run:
+    working-directory: Backend/incident-service
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: incident_db
+          POSTGRES_USER: incident_app
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U incident_app -d incident_db"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: Backend/incident-service/pom.xml
+      - name: Run the tests
+        run: mvn -B test
+      - name: Test the database on PostgreSQL
+        env:
+          INCIDENT_POSTGRES_TEST: "true"
+          INCIDENT_DB_URL: jdbc:postgresql://localhost:5432/incident_db
+        run: mvn -B test -Dtest=PostgresPersistenceIT
+      - name: Save the test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: incident-test-reports
+          path: Backend/incident-service/target/surefire-reports
+          retention-days: 7
+
+  docker:
+    name: Docker image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t incident-service .
+      - name: Start it with PostgreSQL
+        run: |
+          docker network create ci
+          docker run -d --name db --network ci \
+            -e POSTGRES_DB=incident_db -e POSTGRES_USER="$INCIDENT_DB_USER" -e POSTGRES_PASSWORD="$INCIDENT_DB_PASSWORD" \
+            --health-cmd "pg_isready -h 127.0.0.1 -U $INCIDENT_DB_USER -d incident_db" --health-interval 2s postgres:16-alpine
+          timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" db)" = healthy ]; do sleep 2; done'
+          docker run -d --name incident --network ci -p 8083:8083 \
+            -e INCIDENT_DB_URL=jdbc:postgresql://db:5432/incident_db -e INCIDENT_DB_USER -e INCIDENT_DB_PASSWORD \
+            -e INCIDENT_PHOTOS_DIR=/tmp/photos -e INCIDENT_EVENTS_ENABLED=false -e EUREKA_CLIENT_ENABLED=false incident-service
+      - name: Check that it answers
+        run: |
+          timeout 90 sh -c 'until curl -fsS http://localhost:8083/hello; do sleep 3; done'
+          curl -fsS http://localhost:8083/fire-incidents
+          curl -fsS http://localhost:8083/v3/api-docs | grep -q '"bearerAuth"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8083/api/incidents)" = 401
+      - name: Show the logs if it failed
+        if: failure()
+        run: docker logs incident

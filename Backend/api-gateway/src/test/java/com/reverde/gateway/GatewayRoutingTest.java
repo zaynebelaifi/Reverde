@@ -35,7 +35,17 @@ class GatewayRoutingTest {
     private static final HttpServer FIRST = server();
     private static final HttpServer SECOND = server();
     private static volatile boolean resourceAvailable = true;
+    private static volatile boolean incidentCopyStopped = false;
+    private static final int CLOSED_PORT = closedPort();
     @Autowired WebTestClient client;
+
+    private static int closedPort() {
+        try (var socket = new java.net.ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
 
     private static HttpServer server() {
         try {
@@ -76,6 +86,14 @@ class GatewayRoutingTest {
         IntStream.range(0, 8).forEach(index -> client.get().uri("/incidents/hello").exchange()
             .expectStatus().isOk().expectBody().jsonPath("$.port").value(value -> ports.add(((Number) value).intValue())));
         assertThat(ports).containsExactlyInAnyOrder(FIRST.getAddress().getPort(), SECOND.getAddress().getPort());
+    }
+
+    @Test void incidentReadsSurviveAStoppedCopy() {
+        incidentCopyStopped = true;
+        try {
+            IntStream.range(0, 6).forEach(index -> client.get().uri("/incidents/hello").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.port").isEqualTo(FIRST.getAddress().getPort()));
+        } finally { incidentCopyStopped = false; }
     }
 
     @Test void exposesSevenDocumentationChoicesAndServesSwaggerUi() {
@@ -299,6 +317,10 @@ class GatewayRoutingTest {
                 public Flux<ServiceInstance> getInstances(String serviceId) {
                     if (serviceId.equals("RESOURCE-SERVICE") && !resourceAvailable) return Flux.empty();
                     if (!SERVICES.contains(serviceId.replace("-SERVICE", ""))) return Flux.empty();
+                    if (serviceId.equals("INCIDENT-SERVICE") && incidentCopyStopped) {
+                        return Flux.just(new DefaultServiceInstance("one", serviceId, "127.0.0.1", FIRST.getAddress().getPort(), false),
+                            new DefaultServiceInstance("stopped", serviceId, "127.0.0.1", CLOSED_PORT, false));
+                    }
                     return Flux.just(new DefaultServiceInstance("one", serviceId, "127.0.0.1", FIRST.getAddress().getPort(), false),
                         new DefaultServiceInstance("two", serviceId, "127.0.0.1", SECOND.getAddress().getPort(), false));
                 }

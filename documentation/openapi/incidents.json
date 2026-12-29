@@ -2229,6 +2229,11 @@
             "format": "int32",
             "example": 8083
           },
+          "instance": {
+            "type": "string",
+            "description": "Computer or container that answered",
+            "example": "3f2a91c0b7de"
+          },
           "timestamp": {
             "type": "string",
             "description": "Time of the answer, in UTC",

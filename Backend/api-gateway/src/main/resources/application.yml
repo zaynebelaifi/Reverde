@@ -54,10 +54,19 @@ spring:
             - StripPrefix=1
         - id: incident-service
           uri: lb://INCIDENT-SERVICE
+          metadata:
+            connect-timeout: 1000
           predicates:
             - Path=/incidents/**
           filters:
             - StripPrefix=1
+            # A copy of the service that just stopped: try another one. Reads only, so nothing is saved twice.
+            - name: Retry
+              args:
+                retries: 4
+                methods: GET
+                series: ""
+                exceptions: java.net.ConnectException, java.net.NoRouteToHostException
         - id: recovery-service
           uri: lb://RECOVERY-SERVICE
           predicates:

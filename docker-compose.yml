@@ -57,6 +57,9 @@ services:
     <<: *service
     build: ./Backend/eureka-server
     image: reverde/eureka-server
+    environment:
+      EUREKA_SERVER_RESPONSE_CACHE_UPDATE_INTERVAL_MS: 5000
+      EUREKA_SERVER_EVICTION_INTERVAL_TIMER_IN_MS: 5000
     ports:
       - "8761:8761"
     healthcheck:
@@ -70,6 +73,7 @@ services:
     environment:
       <<: *common
       SERVICE_HOST: api-gateway
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: 5
       KEYCLOAK_URL: http://keycloak:8180
     ports:
       - "18080:18080"
@@ -128,12 +132,17 @@ services:
     image: reverde/incident-service
     environment:
       <<: *common
-      SERVICE_HOST: incident-service
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      EUREKA_INSTANCE_INSTANCE_ID: incident-service:$${HOSTNAME}
+      EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: 5
+      EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: 10
       REVERDE_SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
       INCIDENT_DB_URL: jdbc:postgresql://resource-db:5432/incident_db
       INCIDENT_DB_USER: incident_app
       SPRING_CONFIG_IMPORT: configtree:/run/reverde/
       INCIDENT_PHOTOS_DIR: /photos
+      MANAGEMENT_SERVER_PORT: 9083
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
     volumes:
       - incident-secrets:/run/reverde:ro
       - ${INCIDENT_PHOTOS_HOST_DIR:-${USERPROFILE:-${HOME}}/.reverde/incident-photos}:/photos
@@ -240,6 +249,37 @@ services:
     healthcheck:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/hello', timeout=4)"]
+
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v2.55.1
+    profiles: [monitoring]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=1d"]
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./Backend/docker/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    <<: *service
+    image: grafana/grafana:11.3.0
+    profiles: [monitoring]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_USERS_DEFAULT_THEME: light
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/incident-service.json
+    mem_limit: 256m
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./Backend/docker/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./Backend/docker/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./Backend/docker/monitoring/incident-service.json:/etc/grafana/dashboards/incident-service.json:ro
 
 volumes:
   incident-secrets:
