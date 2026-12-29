@@ -1,6 +1,8 @@
 package com.reverde.incident.controller;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Instant;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,7 +23,15 @@ public class ServiceStatusController {
     public ServiceIdentity hello() {
         int port = environment.getProperty("local.server.port", Integer.class,
                 environment.getProperty("server.port", Integer.class, 8083));
-        return new ServiceIdentity("incident-service", "UP", "Incident service is ready", port, Instant.now());
+        return new ServiceIdentity("incident-service", "UP", "Incident service is ready", port, instance(), Instant.now());
+    }
+
+    private static String instance() {
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException exception) {
+            return "unknown";
+        }
     }
 
     public record ServiceIdentity(
@@ -29,5 +39,6 @@ public class ServiceStatusController {
             @Schema(description = "UP when it is running", example = "UP") String status,
             @Schema(description = "Short message") String message,
             @Schema(description = "Port of the instance", example = "8083") int port,
+            @Schema(description = "Computer or container that answered", example = "3f2a91c0b7de") String instance,
             @Schema(description = "Time of the answer, in UTC") Instant timestamp) {}
 }

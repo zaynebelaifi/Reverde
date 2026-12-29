@@ -22,6 +22,7 @@ class IncidentTests {
 
     @Test void connectivityCheckStillWorksAlongsideCrud() throws Exception {
         mockMvc.perform(get("/hello")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.instance").isNotEmpty())
             .andExpect(jsonPath("$.service").value("incident-service"))
             .andExpect(jsonPath("$.status").value("UP"))
             .andExpect(jsonPath("$.port").isNumber());

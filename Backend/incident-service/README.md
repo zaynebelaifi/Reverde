@@ -1,5 +1,7 @@
 # Incident Service
 
+[![Incident service](https://github.com/zaynebelaifi/Reverde/actions/workflows/incident-service.yml/badge.svg)](https://github.com/zaynebelaifi/Reverde/actions/workflows/incident-service.yml)
+
 Manages fire reports in ReVerde: users report a fire with photos, officers verify it and record the damage.
 
 | | |
@@ -195,6 +197,61 @@ docker compose -f Backend/compose.incident.yml stop incident-service
 
 Both ways use the same database and photos.
 
+### Two copies (load balancing)
+
+With the whole project running in Docker (see [DOCKER.md](../../DOCKER.md)), start a second copy:
+
+```powershell
+docker compose up -d --no-deps --scale incident-service=2 incident-service
+```
+
+The Gateway shares the requests between the copies. `instance` shows which one answered:
+
+```powershell
+1..6 | ForEach-Object { (Invoke-RestMethod http://localhost:18080/incidents/hello).instance }
+```
+
+Stop one copy and run the same command again. The other one answers everything:
+
+```powershell
+docker kill backend-incident-service-2
+```
+
+Start it again, or go back to one copy:
+
+```powershell
+docker start backend-incident-service-2
+```
+
+```powershell
+docker compose up -d --no-deps --scale incident-service=1 incident-service
+```
+
+- Each copy registers in Eureka with its own id. A crashed copy is removed after about 15 seconds.
+- Until then, the Gateway tries another copy when it cannot connect. It does this for `GET` requests only, so nothing is
+  saved twice.
+- The copies share the same database and photo folder.
+
+### Monitoring
+
+Prometheus and Grafana are optional. With the project running in Docker:
+
+```powershell
+docker compose --profile monitoring up -d --no-deps prometheus grafana
+```
+
+Open http://localhost:3000. No login is needed. The page shows the running copies, the incidents by status, the requests
+of each copy, the response time, the refused requests and errors, and the memory.
+
+```powershell
+docker compose --profile monitoring stop prometheus grafana
+```
+
+- The service publishes its numbers on `/actuator/prometheus`, on port 9083, which only the containers can reach.
+- Prometheus reads every copy every 5 seconds and keeps the numbers for one day. Grafana draws them.
+- `IncidentMetrics` adds the number of incidents by status. The other numbers come from Spring Boot.
+- The files are in `Backend/docker/monitoring`.
+
 ### Settings
 
 | Variable | Default |
@@ -216,3 +273,14 @@ From `Backend/incident-service`:
 ```
 
 The tests use an in-memory database, so your data is not touched.
+
+### GitHub Actions
+
+`.github/workflows/incident-service.yml` runs on every push or pull request that changes this service:
+
+1. Run all the tests.
+2. Test the database code on PostgreSQL.
+3. Build the Docker image and start it with an empty database.
+4. Check that it answers, and that `/api/incidents` refuses a call without a token.
+
+The test reports are kept for 7 days on the run's page.
