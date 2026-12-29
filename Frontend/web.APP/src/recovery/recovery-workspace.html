@@ -71,7 +71,7 @@
         }
         <div class="actions project-actions"><button class="secondary" (click)="openDialog('edit-project')">Edit project</button><button class="secondary" (click)="openDialog('status')" [disabled]="!allowedStatuses().length">Change status</button><button class="danger-link" (click)="openDialog('delete-project')">Delete project</button></div>
         <nav class="tabs" aria-label="Project sections">
-          <button [class.active]="tab() === 'plantings'" (click)="openTab('plantings')">Plantings</button><button [class.active]="tab() === 'coordination'" (click)="openTab('coordination')">Field coordination</button><button [class.active]="tab() === 'history'" (click)="openTab('history')">History</button><button [class.active]="tab() === 'incident'" (click)="openTab('incident')">Incident details</button>
+          <button [class.active]="tab() === 'plantings'" (click)="openTab('plantings')">Plantings</button><button [class.active]="tab() === 'coordination'" (click)="openTab('coordination')">Field coordination</button><button [class.active]="tab() === 'observations'" (click)="openTab('observations')">Biodiversity</button><button [class.active]="tab() === 'history'" (click)="openTab('history')">History</button><button [class.active]="tab() === 'incident'" (click)="openTab('incident')">Incident details</button>
         </nav>
         @if (detailError()) {<p class="alert" role="alert">{{detailError()}} <button class="link" (click)="select(project)">Reload project</button></p>}
         @if (detailLoading()) {<p class="muted" role="status">Loading project details…</p>}
@@ -89,6 +89,7 @@
           } @empty {<p class="muted">No planting records for this project yet.</p>}
         }
         @if (tab() === 'coordination') {<app-recovery-links [projectId]="project.id"></app-recovery-links>}
+        @if (tab() === 'observations') {<app-recovery-observations [projectId]="project.id" [zoneId]="project.forestZoneId"></app-recovery-observations>}
         @if (tab() === 'history' && !detailLoading()) {
           <h3>Project history</h3>
           @for (entry of history(); track entry.id) {<article class="record"><div><strong>{{entry.action}}</strong><small>{{entry.occurredAt | date:'medium'}} · {{entry.actorId || 'Actor not recorded'}}</small>@if (entry.details) {<small>{{entry.details}}</small>}@if (entry.previousStatus && entry.newStatus) {<small>{{entry.previousStatus}} → {{entry.newStatus}}</small>}</div></article>}

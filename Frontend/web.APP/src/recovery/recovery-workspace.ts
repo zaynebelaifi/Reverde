@@ -6,6 +6,7 @@ import { PlantingRecord, RecoveryApi, RecoveryIncidentContext, RecoveryProject }
 import { HistoryEntry, Inspection, Page, PlantingDetails, ProjectCreate, ProjectStatus, RecoveryManagementApi, Survival } from './recovery-management-api';
 import { RecoveryLinks } from './recovery-links';
 import { RecoveryCommunication } from './recovery-communication';
+import { RecoveryObservations } from './recovery-observations';
 import { IncidentApi } from '../../../shared/incident-api';
 import { FireIncident, IncidentForestZone } from '../../../shared/incident-model';
 import { ForestApi } from '../../../shared/forest-api';
@@ -14,7 +15,7 @@ import { AuthSession } from '../../../shared/auth-session';
 import { DamageAssessment } from '../../../shared/incident-model';
 
 type Dialog = 'new-project' | 'edit-project' | 'repair-reference' | 'status' | 'delete-project' | 'new-planting' | 'edit-planting' | 'delete-planting' | 'inspections';
-type Tab = 'plantings' | 'history' | 'incident' | 'coordination';
+type Tab = 'plantings' | 'history' | 'incident' | 'coordination' | 'observations';
 const transitions: Record<ProjectStatus, ProjectStatus[]> = {
   PLANNED: ['IN_PROGRESS', 'CANCELLED'], IN_PROGRESS: ['COMPLETED', 'CANCELLED'], COMPLETED: [], CANCELLED: []
 };
@@ -23,7 +24,7 @@ const emptyProject = (): ProjectCreate => ({ name: '', description: '', incident
 const emptyPlanting = (): PlantingDetails => ({ speciesId: '', quantity: 1, plantedOn: '', latitude: null, longitude: null, notes: '' });
 
 @Component({
-  selector: 'app-recovery-workspace', standalone: true, imports: [CommonModule, FormsModule, RecoveryLinks, RecoveryCommunication],
+  selector: 'app-recovery-workspace', standalone: true, imports: [CommonModule, FormsModule, RecoveryLinks, RecoveryCommunication, RecoveryObservations],
   templateUrl: './recovery-workspace.html', styleUrl: './recovery-workspace.css',
   host: { '(document:keydown.escape)': 'closeDialog()' }
 })
@@ -179,7 +180,7 @@ export class RecoveryWorkspace implements OnInit {
     this.tab.set(tab); this.detailError.set('');
     const version = ++this.detailVersion;
     if (tab === 'plantings') { await this.select(project); return; }
-    if (tab === 'coordination') { this.detailLoading.set(false); return; }
+    if (tab === 'coordination' || tab === 'observations') { this.detailLoading.set(false); return; }
     if (tab === 'incident' && !this.hasValidReferences(project)) { this.detailLoading.set(false); return; }
     this.detailLoading.set(true);
     try {
