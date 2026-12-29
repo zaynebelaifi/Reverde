@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { PlantingRecord, RecoveryApi, RecoveryIncidentContext, RecoveryProject } from '../recovery-api';
 import { HistoryEntry, Inspection, Page, PlantingDetails, ProjectCreate, ProjectStatus, RecoveryManagementApi, Survival } from './recovery-management-api';
 import { RecoveryLinks } from './recovery-links';
+import { RecoveryCommunication } from './recovery-communication';
 import { IncidentApi } from '../../../shared/incident-api';
 import { FireIncident, IncidentForestZone } from '../../../shared/incident-model';
 import { ForestApi } from '../../../shared/forest-api';
@@ -22,7 +23,7 @@ const emptyProject = (): ProjectCreate => ({ name: '', description: '', incident
 const emptyPlanting = (): PlantingDetails => ({ speciesId: '', quantity: 1, plantedOn: '', latitude: null, longitude: null, notes: '' });
 
 @Component({
-  selector: 'app-recovery-workspace', standalone: true, imports: [CommonModule, FormsModule, RecoveryLinks],
+  selector: 'app-recovery-workspace', standalone: true, imports: [CommonModule, FormsModule, RecoveryLinks, RecoveryCommunication],
   templateUrl: './recovery-workspace.html', styleUrl: './recovery-workspace.css',
   host: { '(document:keydown.escape)': 'closeDialog()' }
 })
