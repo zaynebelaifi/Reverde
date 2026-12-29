@@ -14,7 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Keeps photo files on disk, outside the database, under random names chosen by the server. */
 @Component
 public class PhotoStorage {
     private final Path directory;
@@ -23,7 +22,6 @@ public class PhotoStorage {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
     }
 
-    /** The format detected from the file's first bytes; the client's declared type is not trusted. */
     public enum ImageType {
         JPEG("image/jpeg", "jpg"), PNG("image/png", "png"), WEBP("image/webp", "webp");
 
@@ -82,7 +80,6 @@ public class PhotoStorage {
         try {
             Files.deleteIfExists(resolve(name));
         } catch (IOException | UncheckedIOException ignored) {
-            // Best effort cleanup of a file whose database row could not be saved.
         }
     }
 

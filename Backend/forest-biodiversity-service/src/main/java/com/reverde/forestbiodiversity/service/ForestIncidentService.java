@@ -62,6 +62,9 @@ public class ForestIncidentService {
             if (ex.status() == 404) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Incident was not found.");
             }
+            if (ex.status() == 401 || ex.status() == 403) {
+                throw new ResponseStatusException(HttpStatus.valueOf(ex.status()), "Sign in as an officer to see the incidents.");
+            }
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Incident service is unavailable. Try again later.");
         }
     }

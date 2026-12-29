@@ -2,10 +2,11 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSearchbar, IonTextarea } from '@ionic/angular';
-import { ResourceApi } from '../../../shared/resource-api';
+import { AuthSession } from '../../../shared/auth-session';
+import { ResourceApi, ResourceError } from '../../../shared/resource-api';
 import {
   Allocation, AllocationRequest, Equipment, InventoryStats, RecoveryProjectRef, conditionLabel, emptyAllocation, isAllocatable, projectLabel,
-  stockLevel, utilisation
+  projectsProblem, stockLevel, utilisation
 } from '../../../shared/resource-model';
 
 type Section = 'stock' | 'allocations';
@@ -21,6 +22,7 @@ type Sheet = { kind: 'equipment'; item: Equipment } | { kind: 'allocate'; item: 
 })
 export class FieldResources implements OnInit {
   private readonly api = inject(ResourceApi);
+  readonly auth = inject(AuthSession);
   readonly conditionLabel = conditionLabel;
   readonly stockLevel = stockLevel;
   readonly isAllocatable = isAllocatable;
@@ -37,6 +39,8 @@ export class FieldResources implements OnInit {
   readonly sheet = signal<Sheet>(null);
   /** Projects read from recovery-service (GET /recovery/projects). */
   readonly projects = signal<RecoveryProjectRef[]>([]);
+  /** Why the list is empty: not signed in, wrong role, or recovery-service down. */
+  readonly projectsError = signal('');
   readonly projectName = (id: string | null) => projectLabel(id, this.projects());
   readonly utilisation = () => { const s = this.stats(); return s ? utilisation(s) : 0; };
 
@@ -58,9 +62,16 @@ export class FieldResources implements OnInit {
         this.api.allocations({ status: 'ACTIVE', size: 50, sort: 'allocatedOn,desc' })
       ]);
       this.stats.set(stats); this.items.set(items.content); this.active.set(active.content);
-      this.api.recoveryProjects().then(list => this.projects.set(list)).catch(() => this.projects.set([]));
+      void this.loadProjects();
     } catch (error) { this.error.set(error instanceof Error ? error.message : 'Could not load equipment.'); }
     finally { this.loading.set(false); }
+  }
+  private async loadProjects() {
+    try { this.projects.set(await this.api.recoveryProjects()); this.projectsError.set(''); }
+    catch (error) {
+      this.projects.set([]);
+      this.projectsError.set(projectsProblem(error instanceof ResourceError ? error.status : 0, !!this.auth.user()));
+    }
   }
   search() { clearTimeout(this.timer); this.timer = setTimeout(() => this.load(), 300); }
   toggleLow() { this.lowOnly = !this.lowOnly; this.load(); }

@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Preserve business and validation messages so clients can explain failed actions. */
 @RestControllerAdvice
 public class IncidentExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)

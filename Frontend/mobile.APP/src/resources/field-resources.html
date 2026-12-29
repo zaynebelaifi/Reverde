@@ -60,6 +60,7 @@
     <div class="mobile-eyebrow">ALLOCATE</div><h2>{{sheet.item.name}}</h2><p class="hint">{{sheet.item.quantity}} unit(s) available.</p>
     <ion-input label="Quantity" labelPlacement="stacked" type="number" min="1" [(ngModel)]="allocation.quantity"></ion-input>
     <label class="fr-select">Recovery project<select [(ngModel)]="allocation.recoveryProjectId"><option [ngValue]="null">No project</option>@for (p of projects(); track p.id) {<option [ngValue]="p.id">{{p.name}}</option>}</select></label>
+    @if (projectsError()) {<p class="hint" role="status">{{projectsError()}}</p>@if (!auth.user()) {<ion-button size="small" fill="outline" (click)="auth.login()" [disabled]="auth.busy()">Sign in</ion-button>}}
     <ion-textarea label="Notes" labelPlacement="stacked" placeholder="Where and why" [(ngModel)]="allocation.notes"></ion-textarea>
     @if (sheetError()) {<p class="fr-error" role="alert">{{sheetError()}}</p>}
     <ion-button expand="block" (click)="allocate()" [disabled]="saving() || !allocation.quantity">{{saving() ? 'Allocating…' : 'Confirm allocation'}}</ion-button>

@@ -30,3 +30,11 @@
 .form-panel{border-color:#c8d8c4;box-shadow:0 8px 24px rgba(33,78,54,.06)}.form-panel header{align-items:flex-start}.form-panel header h2{margin-top:7px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}.fields label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:600;color:#4c6651}.fields .full{grid-column:1/-1}.fields input,.fields select{border:1px solid #becdbc;border-radius:6px;padding:10px 12px;font:inherit;font-weight:400;font-size:14px;color:#223b32;background:#fff;min-width:0}.fields input:focus,.fields select:focus{outline:2px solid #9cc29a;border-color:var(--fern)}.fields small{font-weight:400;color:#859284;font-size:12px}.form-error{background:var(--ember-bg);color:var(--ember);border-radius:7px;padding:11px 14px;font-size:14px;margin:0 0 16px}.modal-actions{display:flex;justify-content:flex-end;gap:10px}
 @media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rw-grid{grid-template-columns:1fr}.rw-title{font-size:36px}}
 @media(max-width:740px){.rw-head{flex-direction:column;align-items:stretch}.rw-actions{justify-content:stretch}.rw-actions button{flex:1}.rw-title{font-size:30px}.kpis{grid-template-columns:1fr 1fr}.panel{padding:17px}.risk-row{grid-template-columns:105px 1fr 24px;gap:8px}.weather-row{align-items:flex-start;flex-direction:column}.weather-metrics{align-items:flex-start;flex-direction:row;flex-wrap:wrap;gap:10px}.threshold-preview{align-items:flex-start;flex-direction:column}.fields{grid-template-columns:1fr}.fields .full{grid-column:auto}.toolbar .grow{flex-basis:100%}th,td{padding:11px 12px}}
+.rw-who{align-self:center;font-size:13px;color:var(--muted,#5b6b5f);margin-right:4px}
+.rw-readonly,.form-hint{margin:8px 0 0;font-size:13px;color:var(--muted,#5b6b5f)}
+.source{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid #cfd8cf;background:#f3f6f3;color:#3d4d41}
+.source.ANALYTICS{background:#e8f3ea;border-color:#b9d9c1;color:#1f5f33}
+.source.RULES{background:#fff4e0;border-color:#f0d9a8;color:#7a5200}
+.source.MANUAL{background:#eef1fb;border-color:#c9d1ee;color:#33406e}
+a.rw-who{text-decoration:none}a.rw-who:hover{text-decoration:underline}
+.rw-actions a.secondary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}

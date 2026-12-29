@@ -13,6 +13,7 @@ public class OpenApiConfig {
             .description("Manage forest zones, species, zone-species links, and biodiversity observations. "
                 + "Through the API Gateway, prefix endpoints with `/forests`. Data is persisted in service-owned "
                 + "PostgreSQL `forest_db`. Forest-zone incident history calls incident-service via OpenFeign and Eureka; "
-                + "basic zone reads stay local. RabbitMQ events and authentication are proposed future integrations and are not enabled."));
+                + "basic zone reads stay local. Approved biodiversity observations publish a best-effort "
+                + "BiodiversityObservationApproved event to RabbitMQ; broker outages do not fail the HTTP review."));
     }
 }

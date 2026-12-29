@@ -54,10 +54,19 @@ spring:
             - StripPrefix=1
         - id: incident-service
           uri: lb://INCIDENT-SERVICE
+          metadata:
+            connect-timeout: 1000
           predicates:
             - Path=/incidents/**
           filters:
             - StripPrefix=1
+            # A copy of the service that just stopped: try another one. Reads only, so nothing is saved twice.
+            - name: Retry
+              args:
+                retries: 4
+                methods: GET
+                series: ""
+                exceptions: java.net.ConnectException, java.net.NoRouteToHostException
         - id: recovery-service
           uri: lb://RECOVERY-SERVICE
           predicates:
@@ -93,13 +102,42 @@ reverde:
     protected-paths:
       - /incidents/**
       - /recovery/**
+      - /fire-risk/**
+      - /analytics/**
+      # Forest: guests only get the map (map data and the zone list). The rest needs a login, reads included, so that
+      # the service knows who is asking (own pending observations, the officers' review list).
+      - /forests/api/biodiversity-observations/**
+      - /forests/api/species/**
+      - /forests/api/forest-zones/*/species/**
+      - /forests/api/forest-zones/*/incidents/**
+      - /forests/api/v1/forest/admin/**
+    protected-write-paths:
+      - /forests/api/forest-zones
+      - /forests/api/forest-zones/**
+    # OFFICER or ADMIN, reads included.
+    officer-paths:
+      - /forests/api/biodiversity-observations/*/**
+      - /forests/api/forest-zones/*/incidents/**
+      - /forests/api/v1/forest/admin/**
+    # OFFICER or ADMIN to change; any signed-in user can read.
+    officer-write-paths:
+      - /forests/api/forest-zones/**
+      - /forests/api/species/**
+    # ADMIN only: nothing in Forest, officers can use every forest feature.
+    admin-paths: []
     public-paths:
       - /recovery/hello
       - /recovery/v3/api-docs
       - /recovery/v3/api-docs/**
+      - /fire-risk/hello
+      - /fire-risk/v3/api-docs
+      - /fire-risk/v3/api-docs/**
       - /incidents/hello
       - /incidents/v3/api-docs
       - /incidents/v3/api-docs/**
+      - /analytics/hello
+      - /analytics/health
+      - /analytics/openapi.json
 
 eureka:
   client:

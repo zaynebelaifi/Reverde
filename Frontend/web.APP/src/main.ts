@@ -71,7 +71,9 @@ class App implements OnInit {
   save() { this.api.setBase(this.address); }
 
   private route() {
-    const prefix = location.hash.replace(/^#\/?/, '');
+    const fragment = location.hash.replace(/^#\/?/, '');
+    // Keep map query parameters inside the Forest route; support older shared map links.
+    const prefix = /^[lmv]=/.test(fragment) ? 'forests' : fragment.split('?')[0];
     const module = this.api.modules.find(item => item.prefix === prefix && item.id in WORKSPACES);
     if (module) {
       this.selected.set(module);

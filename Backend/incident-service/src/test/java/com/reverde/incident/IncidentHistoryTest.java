@@ -16,7 +16,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Every change to an incident leaves a history line with who did it. */
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -52,7 +51,6 @@ class IncidentHistoryTest {
         mvc.perform(as(put("/fire-incidents/" + id), 10, "Sami", "REPORTER").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"forestZoneId\":1,\"fireDate\":\"2026-11-02\",\"latitude\":36.8,\"longitude\":8.7}"))
                 .andExpect(status().isOk());
-        // Saving without any change adds nothing.
         mvc.perform(as(put("/fire-incidents/" + id), 10, "Sami", "REPORTER").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"forestZoneId\":1,\"fireDate\":\"2026-11-02\",\"latitude\":36.8,\"longitude\":8.7}"))
                 .andExpect(status().isOk());

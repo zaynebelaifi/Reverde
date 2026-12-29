@@ -28,10 +28,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/**
- * Asynchronous communication: verifying an incident publishes IncidentVerified on RabbitMQ (reverde.events,
- * incident.verified), only after the change is saved. Not @Transactional: the event waits for a real commit.
- */
 @SpringBootTest(properties = {"eureka.client.enabled=false", "reverde.events.enabled=true"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -44,7 +40,6 @@ class IncidentEventsTest {
     @Autowired com.reverde.incident.repository.FireIncidentRepository incidents;
     @Autowired com.reverde.incident.repository.IncidentEventRepository history;
 
-    /** These tests really commit (other tests roll back): leave the shared test database empty again. */
     @org.junit.jupiter.api.AfterEach
     void removeCommittedIncidents() {
         history.deleteAll();
@@ -79,7 +74,7 @@ class IncidentEventsTest {
 
     @Test void verifyingPublishesOneEventWithTheIncidentAndTheOfficer() throws Exception {
         long id = report(7);
-        verify(rabbit, never()).convertAndSend(anyString(), anyString(), any(Object.class)); // reporting sends nothing
+        verify(rabbit, never()).convertAndSend(anyString(), anyString(), any(Object.class));
 
         setStatus(id, "VERIFIED").andExpect(status().isOk());
 
@@ -99,12 +94,12 @@ class IncidentEventsTest {
 
     @Test void repeatingClosingAndRefusedChangesSendNothingMore() throws Exception {
         long id = report(3);
-        setStatus(id, "CLOSED").andExpect(status().isConflict()); // REPORTED -> CLOSED is refused: rolled back, no event
+        setStatus(id, "CLOSED").andExpect(status().isConflict());
         verify(rabbit, never()).convertAndSend(anyString(), anyString(), any(Object.class));
 
         setStatus(id, "VERIFIED").andExpect(status().isOk());
-        setStatus(id, "VERIFIED").andExpect(status().isOk()); // same status again: nothing changes, nothing sent
-        setStatus(id, "CLOSED").andExpect(status().isOk());   // closing is not this event
+        setStatus(id, "VERIFIED").andExpect(status().isOk());
+        setStatus(id, "CLOSED").andExpect(status().isOk());
         verify(rabbit, times(1)).convertAndSend(eq("reverde.events"), eq("incident.verified"), any(IncidentVerified.class));
     }
 

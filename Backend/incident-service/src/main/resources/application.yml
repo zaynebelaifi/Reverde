@@ -32,7 +32,6 @@ spring:
             connectTimeout: 2000
             readTimeout: 3000
             loggerLevel: basic
-          # Fire risk is optional context: answer quickly or not at all.
           fireRiskClient:
             connectTimeout: 1000
             readTimeout: 2000
@@ -65,8 +64,10 @@ eureka:
     prefer-ip-address: false
     instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
 management:
+  metrics:
+    tags:
+      copy: ${HOSTNAME:local}
   health:
-    # RabbitMQ being down must not mark incident-service DOWN in Eureka: incidents still work, events are logged.
     rabbit:
       enabled: false
   endpoints:
@@ -89,13 +90,10 @@ reverde:
     exchange: reverde.events
     verified-routing-key: incident.verified
   analytics:
-    # Python analytics-service, found through Eureka. Reads wait longer than Forest's 3s: the model needs time.
     base-url: ${ANALYTICS_URL:http://analytics-service}
     connect-timeout-ms: 2000
     read-timeout-ms: 10000
   incident:
     photos:
-      # Photo files live on disk, not in the database.
       dir: ${INCIDENT_PHOTOS_DIR:${user.home}/.reverde/incident-photos}
-      # Below this confidence (or a NO_FIRE label) the officer sees NEEDS_REVIEW.
       review-threshold: 0.70

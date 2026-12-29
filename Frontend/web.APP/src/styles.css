@@ -7,3 +7,5 @@ button.nav-current{width:100%;border:0;text-align:left;font:inherit;font-size:14
 @media(max-width:740px){.topbar .crumb-link{margin-right:8px}}
 main{min-width:0}
 @media(min-width:741px){.sidebar{overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}.sidebar>*{flex-shrink:0}}
+
+@media(max-width:740px){.topbar{gap:10px;min-height:60px;height:auto;padding-top:12px;padding-bottom:12px;flex-wrap:wrap}.docs-link{white-space:normal;max-width:100%}.page:has(app-forest-workspace){padding:16px 12px}.sidebar{max-width:100%}}

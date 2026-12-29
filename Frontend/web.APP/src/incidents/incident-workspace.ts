@@ -25,7 +25,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   private readonly api = inject(IncidentApi);
   private readonly gateway = inject(GatewayApi);
   readonly modal = viewChild<ElementRef<HTMLDialogElement>>('modal');
-  /** The photo list inside the "report an incident" form. */
   readonly reportPhotos = viewChild(IncidentPhotos);
   readonly statuses = INCIDENT_STATUSES;
   readonly label = statusLabel;
@@ -49,7 +48,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
   readonly page = signal(0);
   readonly assessmentPage = signal(0);
   readonly pageSize = 8;
-  /** Current fire risk per forest zone (officers only), for the list badges and the risk sort. */
   readonly zoneRisks = signal<Record<number, FireRiskContext>>({});
   readonly riskLabel = riskLabel;
   readonly filtered = computed(() => filterIncidents(this.incidents(), this.filters(), this.zoneRisks()));
@@ -87,7 +85,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       if (this.dialog() && !element.open) element.showModal();
       else if (!this.dialog() && element.open) element.close();
     });
-    // Signing in or out must not leave another user's records on screen.
     effect(() => {
       const user = this.auth.user()?.id ?? null;
       if (this.lastUser !== undefined && user !== this.lastUser) {
@@ -95,7 +92,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       }
       this.lastUser = user;
     });
-    // Changing the gateway must not leave records from the previous environment on screen.
     effect(() => {
       const base = this.gateway.base();
       if (base !== this.lastBase) {
@@ -104,7 +100,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
       }
     });
   }
-  /** Officers edit any incident; a reporter only their own, until an officer has verified it. */
   canEdit(item: FireIncident) { return this.auth.canReview() || (item.reportedBy === this.auth.user()?.id && item.status === 'REPORTED'); }
   ngOnInit() { this.refresh(); }
   ngOnDestroy() { this.destroyed = true; ++this.version; ++this.zonesVersion; clearTimeout(this.noticeTimer); this.modal()?.nativeElement.close(); }
@@ -123,7 +118,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
     } catch (error) { if (version === this.version) this.loadError.set(this.message(error)); }
     finally { if (version === this.version) this.loading.set(false); }
   }
-  /** Optional: if Fire Risk is down the list simply shows no risk badges. */
   private async loadZoneRisks(incidents: FireIncident[], version: number) {
     const zones = [...new Set(incidents.filter(i => i.status !== 'CLOSED').map(i => i.forestZoneId))].slice(0, 100);
     if (!this.auth.canReview() || !zones.length) { this.zoneRisks.set({}); return; }
@@ -173,7 +167,6 @@ export class IncidentWorkspace implements OnInit, OnDestroy {
     if (id === null) return this.report();
     return this.mutate(() => this.api.updateIncident(id, this.incidentForm), `Incident #${id} updated.`);
   }
-  /** Creates the incident, then sends the photos taken in the form. With photos, the new incident opens so the checks can be seen. */
   private async report() {
     if (this.saving()) return;
     this.saving.set(true); this.formError.set('');

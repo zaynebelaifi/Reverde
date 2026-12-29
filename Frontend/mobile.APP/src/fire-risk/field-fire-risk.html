@@ -1,0 +1,67 @@
+@if(!auth.user()){
+<div class="fr-page">
+  <div class="fr-eyebrow">FIRE RISK &amp; WEATHER</div>
+  <h1>Fire risk in the field</h1>
+  <p class="fr-hint">Sign in to see the latest fire risk of each forest zone. Officers can also enter the weather seen on site and get a calculated risk.</p>
+  @if(auth.endedReason()){<p class="fr-info" role="status">{{auth.endedReason()}}</p>}
+  <button class="fr-primary" type="button" (click)="signIn()" [disabled]="auth.busy()">{{auth.busy() ? 'Please wait…' : 'Sign in'}}</button>
+  <p class="fr-hint">No account yet? <button class="fr-link" type="button" (click)="signUp()" [disabled]="auth.busy()">Create one</button></p>
+</div>
+} @else {
+<div class="fr-page">
+  <div class="fr-eyebrow">FIRE RISK &amp; WEATHER</div>
+  <h1>Fire risk</h1>
+  <div class="fr-who"><a class="fr-account" [href]="auth.accountUrl()" target="_blank" rel="noopener">{{auth.user()?.name}} · {{roleLabels[auth.user()!.role]}}</a>
+    <span>@if(auth.isAdmin()){<a class="fr-link" [href]="auth.accountsAdminUrl()" target="_blank" rel="noopener">Accounts ↗</a>}<button class="fr-link" type="button" (click)="auth.logout()">Sign out</button></span></div>
+
+  <div class="fr-tabs" role="tablist">
+    <button type="button" role="tab" [class.active]="section()==='risk'" (click)="section.set('risk')">Latest risk</button>
+    <button type="button" role="tab" [class.active]="section()==='check'" (click)="section.set('check')">Check weather</button>
+  </div>
+
+  @if(error()){<p class="fr-error" role="alert">{{error()}}</p>}
+
+  @if(section()==='risk'){
+    <div class="fr-row"><span class="fr-hint">Newest first</span>
+      <button class="fr-link" type="button" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Loading…' : 'Refresh'}}</button></div>
+    @for(row of latest(); track row.id){
+      <article class="fr-card">
+        <div class="fr-card-top"><strong>{{zoneName(row.forestZoneId)}}</strong>
+          <span class="fr-level {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></div>
+        <div class="fr-score">{{row.riskScore}}<small>/100</small></div>
+        <div class="fr-meta"><span class="fr-source {{row.source}}">{{sourceLabel(row.source)}}</span>
+          <span>{{row.assessedAt | date:'medium'}}</span></div>
+      </article>
+    } @empty {
+      <p class="fr-hint">{{loading() ? 'Loading…' : 'No risk assessments yet.'}}</p>
+    }
+  } @else {
+    @if(!auth.canReview()){
+      <p class="fr-hint">Only officers can enter weather and calculate a risk. Ask an administrator for the officer role.</p>
+    } @else {
+      <p class="fr-hint">Enter the weather you see now. The risk is calculated and saved for the zone.</p>
+      <form class="fr-form" (ngSubmit)="check()">
+        <label>Forest zone
+          <select name="zone" [(ngModel)]="form.forestZoneId" required>
+            <option [ngValue]="null" disabled>Choose a forest zone</option>
+            @for(zone of zones(); track zone.id){<option [ngValue]="zone.id">{{zone.name}} · {{zone.governorate}}</option>}
+          </select></label>
+        @if(zonesError()){<small class="fr-error">{{zonesError()}}</small>}
+        <label>Temperature (°C)<input name="t" type="number" inputmode="decimal" step="0.1" [(ngModel)]="form.temperatureCelsius" required></label>
+        <label>Humidity (%)<input name="h" type="number" inputmode="decimal" min="0" max="100" [(ngModel)]="form.humidityPercent" required></label>
+        <label>Wind (km/h)<input name="w" type="number" inputmode="decimal" min="0" max="400" [(ngModel)]="form.windSpeedKph" required></label>
+        <label>Rain (mm)<input name="r" type="number" inputmode="decimal" min="0" max="1000" [(ngModel)]="form.rainfallMm" required></label>
+        <button class="fr-primary" type="submit" [disabled]="saving()">{{saving() ? 'Calculating…' : 'Calculate risk'}}</button>
+      </form>
+      @if(result(); as r){
+        <article class="fr-card fr-result" role="status">
+          <div class="fr-card-top"><strong>{{zoneName(r.assessment.forestZoneId)}}</strong>
+            <span class="fr-level {{r.assessment.riskLevel}}">{{levelLabel(r.assessment.riskLevel)}}</span></div>
+          <div class="fr-score">{{r.assessment.riskScore}}<small>/100</small></div>
+          <div class="fr-meta"><span class="fr-source {{r.assessment.source}}">{{sourceLabel(r.assessment.source)}}</span></div>
+        </article>
+      }
+    }
+  }
+</div>
+}

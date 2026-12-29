@@ -32,7 +32,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** Photo upload and the calls to analytics-service, against a fake Analytics HTTP server. */
 @SpringBootTest(properties = "eureka.client.enabled=false")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -145,7 +144,6 @@ class IncidentPhotoTest {
                 .andExpect(jsonPath("$.analysis.review").value("FIRE_LIKELY"))
                 .andExpect(jsonPath("$.possibleDuplicates").isEmpty());
         assertThat(calls).containsExactly("/predict/fire-image");
-        // FastAPI needs a multipart part named "image" with a file name.
         assertThat(lastBody.get("/predict/fire-image")).contains("name=\"image\"").contains("filename=\"photo-");
         IncidentPhoto saved = photos.findByIncidentIdOrderByIdAsc(id).get(0);
         assertThat(saved.getFingerprint()).isEqualTo("c3a1e0f07c3c1e0f");
@@ -173,7 +171,6 @@ class IncidentPhotoTest {
 
         assertThat(incidents.existsById(id)).isFalse();
         assertThat(photos.countByIncidentId(id)).isZero();
-        // Files are removed only once the delete is committed (tests roll back unless told otherwise).
         assertThat(files).allMatch(name -> Files.exists(photoDir.resolve(name)));
         org.springframework.test.context.transaction.TestTransaction.flagForCommit();
         org.springframework.test.context.transaction.TestTransaction.end();
@@ -181,7 +178,7 @@ class IncidentPhotoTest {
     }
 
     @Test void genuinePhoneCameraPhotoRaisesNoWarning() throws Exception {
-        long id = incident(IncidentStatus.REPORTED).getId(); // fire on 2026-12-01 at 36.78, 8.69
+        long id = incident(IncidentStatus.REPORTED).getId();
         answers.put("/predict/fire-image", new Answer(200,
                 prediction("FIRE", 0.95, "abcdabcdabcdabcd", camera("2026-12-01T14:20:05+01:00", 36.781, 8.692))));
         String body = mvc.perform(multipart("/fire-incidents/" + id + "/photos")
@@ -205,7 +202,7 @@ class IncidentPhotoTest {
     }
 
     @Test void liveWebcamPhotoIsNotBlamedForMissingCameraData() throws Exception {
-        long id = incident(IncidentStatus.REPORTED).getId(); // fire at 36.78, 8.69
+        long id = incident(IncidentStatus.REPORTED).getId();
         answers.put("/predict/fire-image", new Answer(200, prediction("FIRE", 0.93, "1111222233334444")));
         String body = mvc.perform(multipart("/fire-incidents/" + id + "/photos")
                         .file(new MockMultipartFile("image", "webcam.jpg", "image/jpeg", jpeg(Color.ORANGE)))
@@ -266,7 +263,6 @@ class IncidentPhotoTest {
         assertThat(photos.findById(photoId).orElseThrow().getFingerprint()).isEqualTo("00ff00ff00ff00ff");
         assertThat(photos.findById(photoId).orElseThrow().getCameraModel()).isEqualTo("SM-A546B");
 
-        // Once the model is trained, the same photo is analysed again on request.
         answers.put("/predict/fire-image", new Answer(200, prediction("FIRE", 0.88, "00ff00ff00ff00ff")));
         mvc.perform(post("/fire-incidents/" + id + "/photos/" + photoId + "/analysis")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.analysis.status").value("DONE"))
@@ -275,7 +271,6 @@ class IncidentPhotoTest {
 
     @Test void stoppedAnalyticsNeverLosesTheReport() throws Exception {
         long id = incident(IncidentStatus.REPORTED).getId();
-        // Nothing configured: every Analytics call answers 500.
         upload(id, jpeg(Color.RED)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.analysis.status").value("PENDING"));
         assertThat(photos.countByIncidentId(id)).isEqualTo(1);
@@ -330,12 +325,9 @@ class IncidentPhotoTest {
         byte[] photo = jpeg(Color.ORANGE);
         answers.put("/predict/fire-image", new Answer(200, prediction("FIRE", 0.9, "f0f0f0f0f0f0f0f0")));
         upload(first, photo).andExpect(status().isCreated());
-        // Exact same bytes on another incident.
         upload(second, photo).andExpect(jsonPath("$.possibleDuplicates[0].match").value("SAME_FILE"))
                 .andExpect(jsonPath("$.warnings[*].code").value(org.hamcrest.Matchers.hasItem("SAME_PHOTO_ELSEWHERE")))
                 .andExpect(jsonPath("$.possibleDuplicates[0].incidentId").value(first));
-        // Different file, nearly the same fingerprint (2 bits differ): the same picture re-saved.
-        // It matches both earlier copies of that picture.
         answers.put("/predict/fire-image", new Answer(200, prediction("FIRE", 0.9, "f0f0f0f0f0f0f0f3")));
         upload(second, jpeg(Color.YELLOW))
                 .andExpect(jsonPath("$.possibleDuplicates.length()").value(2))
@@ -343,7 +335,6 @@ class IncidentPhotoTest {
                         org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("SAME_PICTURE"))))
                 .andExpect(jsonPath("$.possibleDuplicates[*].distance").value(
                         org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(2))));
-        // A clearly different picture is not flagged.
         answers.put("/predict/fire-image", new Answer(200, prediction("FIRE", 0.9, "0f0f0f0f0f0f0f0f")));
         upload(second, jpeg(Color.BLUE)).andExpect(jsonPath("$.possibleDuplicates").isEmpty());
         mvc.perform(get("/fire-incidents/" + first + "/photos")).andExpect(status().isOk())
@@ -369,7 +360,7 @@ class IncidentPhotoTest {
         FireIncident target = incident(IncidentStatus.REPORTED);
         FireIncident nearby = incident(IncidentStatus.VERIFIED);
         FireIncident far = incidents.saveAndFlush(new FireIncident(9L, LocalDate.of(2026, 12, 2), 36.40, 10.11));
-        incidents.saveAndFlush(new FireIncident(7L, LocalDate.of(2026, 12, 10), 36.78, 8.69)); // a week later
+        incidents.saveAndFlush(new FireIncident(7L, LocalDate.of(2026, 12, 10), 36.78, 8.69));
         answers.put("/incidents/group", new Answer(200, "{\"groups\":[{\"groupId\":1,\"incidentIds\":["
                 + target.getId() + "," + nearby.getId() + "],\"size\":2,\"likelySameFire\":true,\"maxSpreadKm\":0.4},"
                 + "{\"groupId\":2,\"incidentIds\":[" + far.getId() + "],\"size\":1,\"likelySameFire\":false,\"maxSpreadKm\":0}]}"));

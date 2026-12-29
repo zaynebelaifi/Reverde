@@ -8,7 +8,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Events are JSON on the shared topic exchange reverde.events (declared the same way by the other services). */
 @Configuration
 public class RabbitConfig {
     @Bean

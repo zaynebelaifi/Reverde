@@ -1,6 +1,7 @@
 
 package com.reverde.incident.controller;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import com.reverde.incident.dto.FireIncidentRequest;
 import com.reverde.incident.dto.IncidentStatusRequest;
 import com.reverde.incident.entity.FireIncident;
@@ -17,6 +18,7 @@ import com.reverde.incident.security.Caller;
 import com.reverde.incident.security.IncidentAccess;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.validation.Valid;
@@ -52,51 +54,61 @@ public class FireIncidentController {
         this.fireRisk = fireRisk;
     }
 
-    // CREATE
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Report a new fire incident", description = "Any logged-in user. The reporter is recorded (reportedBy, reporterName). Validates forestZoneId with forest-biodiversity-service through OpenFeign/Eureka before saving. Unknown zone: 404; dependency unavailable: 503. New incidents start as REPORTED.")
+    @ApiResponse(responseCode = "201", description = "Created", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid data: the errors field lists what to correct")
+    @ApiResponse(responseCode = "404", description = "Forest zone not found")
+    @ApiResponse(responseCode = "502", description = "The forest service sent an unusable answer")
+    @ApiResponse(responseCode = "503", description = "The forest service is unavailable")
     public FireIncident createIncident(
             @Valid @RequestBody FireIncidentRequest request) {
 
         return fireIncidentService.createIncident(request);
     }
 
-    // READ ALL
     @GetMapping
     @Operation(summary = "List fire incidents", description = "Optionally filter by forestZoneId and status. A REPORTER only gets their own reports.")
-    public List<FireIncident> getAllIncidents(@RequestParam(required = false) Long forestZoneId,
-                                             @RequestParam(required = false) IncidentStatus status) {
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "forestZoneId or status is invalid")
+    public List<FireIncident> getAllIncidents(@Parameter(description = "Only this forest zone", example = "7") @RequestParam(required = false) Long forestZoneId,
+                                             @Parameter(description = "Only this status", example = "REPORTED") @RequestParam(required = false) IncidentStatus status) {
 
         return fireIncidentService.getIncidents(forestZoneId, status);
     }
 
-    // READ BY ID
     @GetMapping("/{id}")
     @Operation(summary = "Retrieve a fire incident by ID", description = "A REPORTER can only open their own reports (403).")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "A reporter can only open their own reports")
+    @ApiResponse(responseCode = "404", description = "Incident not found")
     public FireIncident getIncidentById(
-            @PathVariable Long id) {
+            @Parameter(description = "Incident id", example = "25") @PathVariable Long id) {
 
         return access.requireView(fireIncidentService.getIncidentById(id));
     }
 
-    // HISTORY
     @GetMapping("/{id}/history")
     @Operation(summary = "History of a fire incident", description = "Who reported, edited, verified or closed it, added photos or assessments, and when; oldest first. Same access as the incident itself: a REPORTER only for their own reports (403). Incidents reported before the history existed start with their first later change.")
-    public List<IncidentEvent> getHistory(@PathVariable Long id) {
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "A reporter can only open their own reports")
+    @ApiResponse(responseCode = "404", description = "Incident not found")
+    public List<IncidentEvent> getHistory(@Parameter(description = "Incident id", example = "25") @PathVariable Long id) {
 
         access.requireView(fireIncidentService.getIncidentById(id));
         List<IncidentEvent> events = history.of(id);
-        // The fire risk is a decision tool for officers.
         return Caller.current().isReporter()
                 ? events.stream().filter(e -> e.getType() != IncidentEventType.FIRE_RISK_AT_REPORT).toList()
                 : events;
     }
 
-    // FIRE RISK (from fire-risk-service)
     @GetMapping("/{id}/fire-risk")
     @Operation(summary = "Fire risk of the incident's forest zone", description = "OFFICER or ADMIN. Newest assessment from fire-risk-service (GET /risk-assessments/latest), judged against the fire date: AVAILABLE, STALE (assessed more than 3 days before the fire), NO_ASSESSMENT or UNAVAILABLE. Always 200: Fire Risk being down never blocks incident work.")
-    public FireRiskContext getFireRisk(@PathVariable Long id) {
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    @ApiResponse(responseCode = "404", description = "Incident not found")
+    public FireRiskContext getFireRisk(@Parameter(description = "Incident id", example = "25") @PathVariable Long id) {
 
         access.requireReviewer("see the fire risk");
         FireIncident incident = fireIncidentService.getIncidentById(id);
@@ -105,7 +117,10 @@ public class FireIncidentController {
 
     @GetMapping("/fire-risk")
     @Operation(summary = "Current fire risk of several forest zones", description = "OFFICER or ADMIN. For the incident list: one entry per zone (at most 100), judged against today. Cached a few minutes per zone.")
-    public List<FireRiskContext> getZoneRisks(@RequestParam List<Long> forestZoneIds) {
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "More than 100 forest zones")
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    public List<FireRiskContext> getZoneRisks(@Parameter(description = "Forest zone ids, separated by commas", example = "5,7") @RequestParam List<Long> forestZoneIds) {
 
         access.requireReviewer("see the fire risk");
         List<Long> zones = forestZoneIds.stream().filter(z -> z != null && z > 0).distinct().toList();
@@ -115,32 +130,45 @@ public class FireIncidentController {
         return zones.stream().map(zone -> fireRisk.forZone(zone, null)).toList();
     }
 
-    // UPDATE
     @PutMapping("/{id}")
     @Operation(summary = "Update a fire incident", description = "Officers; a REPORTER only their own report while it is REPORTED. A changed forestZoneId is validated with forest-biodiversity-service before saving; unchanged zones do not trigger a remote call.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid data: the errors field lists what to correct")
+    @ApiResponse(responseCode = "403", description = "Not your report, or an officer already verified it")
+    @ApiResponse(responseCode = "404", description = "Incident or forest zone not found")
+    @ApiResponse(responseCode = "409", description = "The forest zone is locked once the incident is verified")
+    @ApiResponse(responseCode = "502", description = "The forest service sent an unusable answer")
+    @ApiResponse(responseCode = "503", description = "The forest service is unavailable")
     public FireIncident updateIncident(
-            @PathVariable Long id,
+            @Parameter(description = "Incident id", example = "25") @PathVariable Long id,
             @Valid @RequestBody FireIncidentRequest request) {
 
         access.requireEdit(fireIncidentService.getIncidentById(id));
         return fireIncidentService.updateIncident(id, request);
     }
 
-    // DELETE
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Delete a fire incident", description = "OFFICER or ADMIN only.")
-    public void deleteIncident(@PathVariable Long id) {
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    @ApiResponse(responseCode = "404", description = "Incident not found")
+    @ApiResponse(responseCode = "409", description = "The incident still has damage assessments")
+    public void deleteIncident(@Parameter(description = "Incident id", example = "25") @PathVariable Long id) {
 
         access.requireReviewer("delete an incident");
         fireIncidentService.deleteIncident(id);
     }
 
-    // UPDATE STATUS
     @PatchMapping("/{id}/status")
     @Operation(summary = "Update fire incident status", description = "OFFICER or ADMIN only.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Invalid data: the errors field lists what to correct")
+    @ApiResponse(responseCode = "403", description = "Only an officer or admin can do this")
+    @ApiResponse(responseCode = "404", description = "Incident not found")
+    @ApiResponse(responseCode = "409", description = "Status change not allowed: only REPORTED to VERIFIED to CLOSED")
     public FireIncident updateStatus(
-            @PathVariable Long id,
+            @Parameter(description = "Incident id", example = "25") @PathVariable Long id,
             @Valid @RequestBody IncidentStatusRequest request) {
 
         access.requireReviewer("verify or close an incident");

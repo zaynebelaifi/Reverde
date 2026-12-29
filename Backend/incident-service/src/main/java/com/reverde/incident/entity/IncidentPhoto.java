@@ -12,7 +12,6 @@ import java.time.Instant;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** A photo attached to an incident. The image itself is a file on disk; this row is its metadata and analysis. */
 @Entity
 @Table(name = "incident_photos")
 public class IncidentPhoto {
@@ -23,7 +22,6 @@ public class IncidentPhoto {
     @Column(name = "incident_id", nullable = false)
     private Long incidentId;
 
-    /** Random file name on disk, never the uploader's name (avoids path tricks and collisions). */
     @Column(name = "storage_name", nullable = false, length = 100)
     private String storageName;
 
@@ -36,14 +34,12 @@ public class IncidentPhoto {
     @Column(name = "size_bytes", nullable = false)
     private Long sizeBytes;
 
-    /** Hash of the exact file bytes: detects the very same file uploaded again. */
     @Column(nullable = false, length = 64)
     private String sha256;
 
     @Column(name = "uploaded_at", nullable = false)
     private Instant uploadedAt;
 
-    /** When and where the app says the photo was taken (optional, sent by the app). */
     @Column(name = "captured_at")
     private Instant capturedAt;
 
@@ -74,18 +70,15 @@ public class IncidentPhoto {
     @Column(name = "analyzed_at")
     private Instant analyzedAt;
 
-    /** Perceptual hash from analytics-service: detects the same picture even after re-saving or resizing. */
     @Column(length = 16)
     private String fingerprint;
 
     @Column(name = "analysis_error")
     private String analysisError;
 
-    /** True once analytics-service has read the file's camera data (EXIF), even if it found none. */
     @Column(name = "camera_checked", nullable = false)
     private boolean cameraChecked;
 
-    /** Camera clock time as written in the file, e.g. 2026-12-13T14:20:05 (local unless an offset is given). */
     @Column(name = "camera_taken_at", length = 32)
     private String cameraTakenAt;
 

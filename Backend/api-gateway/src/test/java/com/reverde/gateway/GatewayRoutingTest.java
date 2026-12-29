@@ -35,7 +35,17 @@ class GatewayRoutingTest {
     private static final HttpServer FIRST = server();
     private static final HttpServer SECOND = server();
     private static volatile boolean resourceAvailable = true;
+    private static volatile boolean incidentCopyStopped = false;
+    private static final int CLOSED_PORT = closedPort();
     @Autowired WebTestClient client;
+
+    private static int closedPort() {
+        try (var socket = new java.net.ServerSocket(0)) {
+            return socket.getLocalPort();
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
 
     private static HttpServer server() {
         try {
@@ -76,6 +86,14 @@ class GatewayRoutingTest {
         IntStream.range(0, 8).forEach(index -> client.get().uri("/incidents/hello").exchange()
             .expectStatus().isOk().expectBody().jsonPath("$.port").value(value -> ports.add(((Number) value).intValue())));
         assertThat(ports).containsExactlyInAnyOrder(FIRST.getAddress().getPort(), SECOND.getAddress().getPort());
+    }
+
+    @Test void incidentReadsSurviveAStoppedCopy() {
+        incidentCopyStopped = true;
+        try {
+            IntStream.range(0, 6).forEach(index -> client.get().uri("/incidents/hello").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.port").isEqualTo(FIRST.getAddress().getPort()));
+        } finally { incidentCopyStopped = false; }
     }
 
     @Test void exposesSevenDocumentationChoicesAndServesSwaggerUi() {
@@ -173,7 +191,30 @@ class GatewayRoutingTest {
             .exchange().expectBody().jsonPath("$.userRole").isEqualTo("ADMIN");
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + token("New", "offline_access"))
             .exchange().expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
-        for (String open : List.of("/forests/api/forest-zones", "/fire-risk/risk-assessments", "/recovery/hello")) {
+        for (String open : List.of("/forests/api/forest-zones", "/fire-risk/hello", "/recovery/hello")) {
+            client.get().uri(open).exchange().expectStatus().isOk();
+        }
+    }
+
+    @Test void fireRiskRoutesNeedALoginButTheirStatusAndDocsDoNot() {
+        client.get().uri("/fire-risk/risk-assessments").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/fire-risk/weather-records").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/fire-risk/risk-assessments").header("Authorization", "Bearer not-a-token")
+            .exchange().expectStatus().isUnauthorized();
+        client.get().uri("/fire-risk/hello").exchange().expectStatus().isOk();
+        client.get().uri("/fire-risk/v3/api-docs").exchange().expectStatus().isOk();
+        client.get().uri("/fire-risk/risk-assessments").header("Authorization", "Bearer " + token("Sami", "REPORTER"))
+            .exchange().expectStatus().isOk().expectBody()
+            .jsonPath("$.path").isEqualTo("/risk-assessments")
+            .jsonPath("$.userId").isEqualTo(USER).jsonPath("$.userRole").isEqualTo("REPORTER");
+    }
+
+    @Test void analyticsRoutesNeedALoginButTheirStatusAndDocsDoNot() {
+        client.get().uri("/analytics/model-info").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/analytics/predict/fire-image").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/analytics/model-info").header("Authorization", "Bearer " + token("Sami", "REPORTER"))
+            .exchange().expectStatus().isOk();
+        for (String open : List.of("/analytics/hello", "/analytics/health", "/analytics/openapi.json")) {
             client.get().uri(open).exchange().expectStatus().isOk();
         }
     }
@@ -187,6 +228,54 @@ class GatewayRoutingTest {
         client.get().uri("/fire-risk/hello").header("X-User-Role", "ADMIN").header("X-User-Id", "1").exchange()
             .expectStatus().isOk().expectBody()
             .jsonPath("$.userId").isEqualTo("null").jsonPath("$.userRole").isEqualTo("null");
+    }
+
+    @Test void forestWritesNeedLoginAndRespectForestRoles() {
+        client.post().uri("/forests/api/biodiversity-observations").bodyValue("{}").exchange()
+            .expectStatus().isUnauthorized();
+
+        String reporter = token("Reporter", "REPORTER");
+        client.post().uri("/forests/api/biodiversity-observations").header("Authorization", "Bearer " + reporter)
+            .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
+        client.post().uri("/forests/api/forest-zones").header("Authorization", "Bearer " + reporter)
+            .bodyValue("{}").exchange().expectStatus().isForbidden();
+
+        String officer = token("Officer", "OFFICER");
+        client.post().uri("/forests/api/forest-zones").header("Authorization", "Bearer " + officer)
+            .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("OFFICER");
+
+        for (String write : List.of("/forests/api/species", "/forests/api/biodiversity-observations/1/review",
+                "/forests/api/v1/forest/admin/jobs/hex-aggregation/run")) {
+            client.post().uri(write).bodyValue("{}").exchange().expectStatus().isUnauthorized();
+            client.post().uri(write).header("Authorization", "Bearer " + reporter).bodyValue("{}").exchange()
+                .expectStatus().isForbidden();
+            client.post().uri(write).header("Authorization", "Bearer " + officer).bodyValue("{}").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("OFFICER");
+        }
+        client.post().uri("/forests/api/v1/forest/admin/jobs").header("Authorization", "Bearer " + token("Admin", "ADMIN"))
+            .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("ADMIN");
+    }
+
+    @Test void forestGuestsOnlyReadTheMapAndSignedInReadsKeepTheirUser() {
+        for (String map : List.of("/forests/api/v1/forest/map/hexes", "/forests/api/v1/forest/meta/layers",
+                "/forests/api/forest-zones", "/forests/api/forest-zones/1", "/forests/hello", "/forests/v3/api-docs")) {
+            client.get().uri(map).exchange().expectStatus().isOk();
+        }
+        String reporter = token("Reporter", "REPORTER");
+        String officer = token("Officer", "OFFICER");
+        for (String read : List.of("/forests/api/biodiversity-observations", "/forests/api/species",
+                "/forests/api/species/1", "/forests/api/forest-zones/1/species")) {
+            client.get().uri(read).exchange().expectStatus().isUnauthorized();
+            client.get().uri(read).header("Authorization", "Bearer " + reporter).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
+        }
+        for (String read : List.of("/forests/api/v1/forest/admin/jobs", "/forests/api/forest-zones/1/incidents")) {
+            client.get().uri(read).exchange().expectStatus().isUnauthorized();
+            client.get().uri(read).header("Authorization", "Bearer " + reporter).exchange().expectStatus().isForbidden();
+            for (String token : List.of(officer, token("Admin", "ADMIN"))) {
+                client.get().uri(read).header("Authorization", "Bearer " + token).exchange().expectStatus().isOk();
+            }
+        }
     }
 
     @Test void keycloakBeingDownIsA503NotALoginError() {
@@ -228,6 +317,10 @@ class GatewayRoutingTest {
                 public Flux<ServiceInstance> getInstances(String serviceId) {
                     if (serviceId.equals("RESOURCE-SERVICE") && !resourceAvailable) return Flux.empty();
                     if (!SERVICES.contains(serviceId.replace("-SERVICE", ""))) return Flux.empty();
+                    if (serviceId.equals("INCIDENT-SERVICE") && incidentCopyStopped) {
+                        return Flux.just(new DefaultServiceInstance("one", serviceId, "127.0.0.1", FIRST.getAddress().getPort(), false),
+                            new DefaultServiceInstance("stopped", serviceId, "127.0.0.1", CLOSED_PORT, false));
+                    }
                     return Flux.just(new DefaultServiceInstance("one", serviceId, "127.0.0.1", FIRST.getAddress().getPort(), false),
                         new DefaultServiceInstance("two", serviceId, "127.0.0.1", SECOND.getAddress().getPort(), false));
                 }

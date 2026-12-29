@@ -10,6 +10,20 @@
 
 The gateway removes the `/fire-risk` prefix and routes requests to this service through Eureka. For example, `/fire-risk/hello` is forwarded to `/hello` on port 8082. Domain CRUD endpoints are listed below and appear in the Fire Risk OpenAPI document.
 
+## Docker
+
+With Docker Desktop running and `resource-db` (the shared PostgreSQL), Eureka and the Gateway started, stop the
+IntelliJ run of this service (both use port 8082), then from the repository root:
+
+```powershell
+docker compose -f Backend/compose.fire-risk.yml up -d --build
+docker compose -f Backend/compose.fire-risk.yml logs --tail 100 fire-risk-service
+docker compose -f Backend/compose.fire-risk.yml stop
+```
+
+The container uses the same `fire_risk_db` as the IntelliJ run. It reaches PostgreSQL, Eureka, Forest and Analytics
+through `host.docker.internal` (`REVERDE_DOCKER_HOST`, see `DockerHostConfig`).
+
 ## PostgreSQL
 
 Fire Risk uses its own `fire_risk_db` database on the shared project PostgreSQL server at
@@ -80,3 +94,36 @@ Supported risk levels are `LOW`, `MODERATE`, `HIGH`, and `VERY_HIGH`. Threshold 
   The level comes from the `RiskThreshold` rows, with default cut-offs (30/55/75) if none matches.
 
 End-to-end check through the gateway: `Backend/scripts/Test-FireRisk.ps1`.
+
+## Roles (Keycloak login)
+
+The gateway requires a Keycloak login for `/fire-risk/**` (except `/fire-risk/hello` and the OpenAPI documents) and sends the
+user as `X-User-Id`, `X-User-Name` and `X-User-Role`. Fire Risk enforces the team's role table in
+`security/RoleInterceptor.java`:
+
+| Role | What it may do |
+| --- | --- |
+| REPORTER | view weather records, risk assessments and thresholds |
+| OFFICER | the above, plus enter, edit, delete and calculate weather records and risk assessments |
+| ADMIN | the above, plus change the risk thresholds (score ranges and rules) |
+| other services (no user headers) | trusted, as in incident-service (Incident reads `/risk-assessments/latest` this way) |
+
+A role outside these gets `403` with a short explanation; a request without a valid token gets `401` from the gateway.
+
+## Business rules
+
+- **The level always follows the score.** A risk assessment is saved with a score; its level is calculated from the score with
+  the thresholds (the matching threshold row, or the default cut-offs 30 / 55 / 75 when the score falls in a gap). Sending a
+  level that contradicts the score is refused with `400`; leaving it out is the normal way.
+- **Thresholds stay consistent.** A range cannot overlap another level's range, and the levels keep their order
+  LOW < MODERATE < HIGH < VERY_HIGH (otherwise `409`). One threshold per level; the minimum cannot exceed the maximum.
+- **No dates in the future.** `recordedAt` and `assessedAt` may not be later than now (5 minutes of clock difference allowed).
+- **Realistic values.** Temperature -100 to 100 C, humidity 0 to 100 %, wind 0 to 400 km/h, rainfall 0 to 1000 mm.
+- **"Latest" means the freshest weather.** A calculated assessment is dated with its weather record's observation time, so
+  calculating from an old record cannot replace a more recent assessment as the zone's latest (Incident reads the latest one).
+- **Every assessment says where it came from** (`source`): `MANUAL` (an officer typed or edited it), `ANALYTICS` (calculated by
+  Analytics) or `RULES` (calculated by the local formula because Analytics was unavailable). The page shows it as a label, and
+  the button for typing one is called "Manual assessment" (an officer override). Assessments that existed before this field are `MANUAL`.
+- **No duplicates.** Calculating the same weather record again updates its assessment. Calculate again after editing a weather
+  record, or after changing thresholds, to refresh it.
+- **A weather record that is used cannot be deleted.** `409` "used by N risk assessments": delete the assessments first.
