@@ -82,6 +82,7 @@ info:
     name: incident-service
     description: Fire incident records, verification status, and damage assessments.
 springdoc:
+  pre-loading-enabled: true
   swagger-ui:
     path: /swagger-ui.html
 reverde:
