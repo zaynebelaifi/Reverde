@@ -55,9 +55,12 @@ public class ForestMapController {
         if (limit < 1 || limit > 50) throw new IllegalArgumentException("limit must be between 1 and 50");
         try {
             List<Map<String, Object>> stored = jdbc.query("""
-                SELECT source_id AS key, scientific_name AS "scientificName", common_name AS "commonName",
-                       latitude, longitude, license, source
-                FROM species_occurrence ORDER BY recorded_at DESC LIMIT ?
+                SELECT o.source_id AS key, o.scientific_name AS "scientificName",
+                       o.common_name AS "commonName", o.latitude, o.longitude,
+                       o.license, o.source, COALESCE(s.type, 'Other') AS category
+                FROM species_occurrence o
+                LEFT JOIN species s ON s.source_id = 'species:' || o.species_key
+                ORDER BY o.recorded_at DESC LIMIT ?
                 """, (rs, rowNum) -> {
                     var record = new LinkedHashMap<String, Object>();
                     record.put("key", rs.getString("key"));
@@ -67,12 +70,14 @@ public class ForestMapController {
                     record.put("longitude", rs.getDouble("longitude"));
                     record.put("license", rs.getString("license"));
                     record.put("source", rs.getString("source"));
+                    record.put("category", rs.getString("category"));
                     return record;
                 }, limit);
             if (!stored.isEmpty()) return Map.of("source", "GBIF", "license", "Per-record license; attribution required", "records", stored);
         } catch (RuntimeException ignored) {
             // Demo databases created before V6 can still use the live GBIF fallback.
         }
+
         try {
             Map<?, ?> response = gbif.get().uri(uri -> uri.path("/occurrence/search")
                 .queryParam("country", "TN").queryParam("hasCoordinate", "true")
@@ -95,6 +100,48 @@ public class ForestMapController {
             return Map.of("source", "GBIF", "license", "Per-record license; attribution required", "records", records);
         } catch (RuntimeException ex) {
             return Map.of("source", "GBIF", "records", List.of(), "status", "unavailable", "message", "GBIF could not be reached; no species were fabricated.");
+        }
+    }
+
+    @GetMapping("/fire-hotspots")
+    public Map<String, Object> fireHotspots(@RequestParam(defaultValue = "2") int days) {
+        if (days < 1 || days > 10) throw new IllegalArgumentException("days must be between 1 and 10");
+        try {
+            Object lastSuccess = jdbc.queryForObject(
+                "SELECT last_success FROM data_source WHERE name='NASA FIRMS'", Object.class);
+            int testRecords = jdbc.queryForObject(
+                "SELECT count(*) FROM fire_hotspot WHERE source='TEST-FIRMS'", Integer.class);
+            if (lastSuccess == null && testRecords == 0)
+                return Map.of("source", "NASA FIRMS", "status", "unavailable",
+                    "records", List.of(), "message", "NASA FIRMS has not completed a successful ingestion.");
+            List<Map<String, Object>> records = jdbc.query("""
+                SELECT source_id, detected_at, latitude, longitude, confidence,
+                       satellite, brightness, frp, day_night, source
+                FROM fire_hotspot
+                WHERE detected_at >= CURRENT_TIMESTAMP - (? * INTERVAL '1 day')
+                ORDER BY detected_at DESC
+                """, (rs, rowNum) -> {
+                    var record = new LinkedHashMap<String, Object>();
+                    record.put("sourceId", rs.getString("source_id"));
+                    record.put("detectedAt", rs.getObject("detected_at"));
+                    record.put("latitude", rs.getDouble("latitude"));
+                    record.put("longitude", rs.getDouble("longitude"));
+                    record.put("confidence", rs.getString("confidence"));
+                    record.put("satellite", rs.getString("satellite"));
+                    record.put("brightness", rs.getObject("brightness"));
+                    record.put("frp", rs.getObject("frp"));
+                    record.put("dayNight", rs.getString("day_night"));
+                    record.put("source", rs.getString("source"));
+                    return record;
+                }, days);
+            return Map.of("source", testRecords > 0 ? "TEST-FIRMS" : "NASA FIRMS",
+                "attribution", testRecords > 0
+                    ? "TEST-FIRMS · synthetic test alerts for UI verification"
+                    : "NASA FIRMS · VIIRS satellite detections",
+                "status", records.isEmpty() ? "empty" : "live", "records", records);
+        } catch (RuntimeException ex) {
+            return Map.of("source", "NASA FIRMS", "status", "unavailable",
+                "records", List.of(), "message", "Satellite fire detections are unavailable.");
         }
     }
 

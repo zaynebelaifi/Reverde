@@ -11,6 +11,7 @@ This document records the primary sources used by the forest map. Administrative
 | [ESA WorldCover](https://esa-worldcover.org/en/data-access) | 2020/2021 land cover | CC BY 4.0; ESA WorldCover | Candidate; verify tile download and terms in ingestion milestone |
 | [OpenStreetMap Overpass](https://overpass-api.de/) | Forests, protected areas and parks | ODbL 1.0; © OpenStreetMap contributors | Candidate; rate-limit and retain attribution |
 | [GBIF](https://www.gbif.org/occurrence/search?country=TN) | Live Tunisia species occurrences shown on the map | Per-record license; GBIF attribution | **Used by map** through `/map/live-species`; gracefully empty if unavailable |
+| [NASA GIBS](https://earthdata.nasa.gov/eosdis/science-system-description/eosdis-components/gibs) | VIIRS true-color satellite basemap | NASA GIBS; attribution retained in the map | **Used by map** as the Satellite base layer |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/) | Satellite fire detections | NASA terms; attribution required | Planned; key is environment-only |
 
 ## Reference only

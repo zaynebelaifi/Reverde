@@ -202,6 +202,26 @@ class GatewayRoutingTest {
             .jsonPath("$.userId").isEqualTo("null").jsonPath("$.userRole").isEqualTo("null");
     }
 
+    @Test void forestWritesNeedLoginAndRespectForestRoles() {
+        client.post().uri("/forests/api/biodiversity-observations").bodyValue("{}").exchange()
+            .expectStatus().isUnauthorized();
+
+        String reporter = token("Reporter", "REPORTER");
+        client.post().uri("/forests/api/biodiversity-observations").header("Authorization", "Bearer " + reporter)
+            .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
+        client.post().uri("/forests/api/forest-zones").header("Authorization", "Bearer " + reporter)
+            .bodyValue("{}").exchange().expectStatus().isForbidden();
+
+        String officer = token("Officer", "OFFICER");
+        client.post().uri("/forests/api/forest-zones").header("Authorization", "Bearer " + officer)
+            .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("OFFICER");
+
+        client.post().uri("/forests/api/v1/forest/admin/jobs").header("Authorization", "Bearer " + officer)
+            .bodyValue("{}").exchange().expectStatus().isForbidden();
+        client.post().uri("/forests/api/v1/forest/admin/jobs").header("Authorization", "Bearer " + token("Admin", "ADMIN"))
+            .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("ADMIN");
+    }
+
     @Test void keycloakBeingDownIsA503NotALoginError() {
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer keycloak-down").exchange()
             .expectStatus().isEqualTo(503)

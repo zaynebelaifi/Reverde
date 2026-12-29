@@ -20,7 +20,7 @@ public class ForestJobController {
 
     @GetMapping
     public Map<String, Object> list() {
-        return Map.of("jobs", jobs.jobs(), "latestRuns", jobs.latestRuns());
+        return Map.of("jobs", jobs.jobs(), "jobDetails", jobs.details(), "latestRuns", jobs.latestRuns());
     }
 
     @PostMapping("/{job}/run")

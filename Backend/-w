@@ -1,0 +1,1 @@
+{"type":"https://reverde.tn/problems/400","title":"Bad request","status":400,"detail":"Malformed JSON or invalid query parameter.","instance":"/api/v1/forest/map/hexes","timestamp":"2026-12-16T10:27:52.350245900Z"}

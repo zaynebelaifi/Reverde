@@ -9,6 +9,18 @@ export interface SpeciesRequest { commonName: string; scientificName: string; ty
 export interface ForestSpecies { id: number; forestZoneId: number; speciesId: number; commonName: string; scientificName: string; type: string; }
 export interface BiodiversityObservation {
   id: number; forestZoneId: number; forestZoneName: string; speciesId: number; speciesCommonName: string;
-  speciesScientificName: string; observedAt: string; notes: string | null;
+  speciesScientificName: string; observedAt: string; notes: string | null; submittedBy: string | null;
+  reviewStatus: 'PENDING' | 'APPROVED' | 'DENIED';
 }
 export interface ObservationRequest { forestZoneId: number; speciesId: number; observedAt: string; notes: string; }
+
+export interface ForestJobDetail {
+  name: string; schedule: string; enabled: boolean;
+}
+export interface ForestJobRun {
+  job: string; started_at: string; finished_at: string | null; status: string;
+  rows_read: number; rows_inserted: number; rows_updated: number; error: string | null;
+}
+export interface ForestJobs {
+  jobs: string[]; jobDetails: ForestJobDetail[]; latestRuns: ForestJobRun[];
+}

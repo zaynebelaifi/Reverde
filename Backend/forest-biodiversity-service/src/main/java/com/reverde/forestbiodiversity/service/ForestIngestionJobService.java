@@ -3,6 +3,8 @@ package com.reverde.forestbiodiversity.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.InputStream;
 import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -29,6 +31,7 @@ public class ForestIngestionJobService {
     private final ObjectMapper mapper;
     private final HexAggregationService hexAggregation;
     private final RestClient gbif = RestClient.builder().baseUrl("https://api.gbif.org/v1").build();
+    private final RestClient firms = RestClient.builder().baseUrl("https://firms.modaps.eosdis.nasa.gov").build();
     private final boolean demo;
 
     public ForestIngestionJobService(JdbcTemplate jdbc, Environment environment, ObjectMapper mapper,
@@ -41,16 +44,20 @@ public class ForestIngestionJobService {
     public List<String> jobs() { return JOBS; }
 
     public void run(String job) {
+        run(job, true);
+    }
+
+    private void run(String job, boolean manual) {
         if (!JOBS.contains(job)) throw new IllegalArgumentException("unknown ingestion job: " + job);
         execute(job, () -> {
-            if (!enabled(job)) return new Counts(0, 0, 0, "SKIPPED", "Job disabled by configuration");
+            if (!manual && !enabled(job)) return new Counts(0, 0, 0, "SKIPPED", "Job disabled by configuration");
             return switch (job) {
                 case "boundaries-sync" -> syncBoundaries();
                 case "species-occurrences-sync" -> syncGbifOccurrences();
                 case "forests-protected-sync" -> skipped("OSM Overpass adapter requires the production profile");
                 case "land-cover-sync" -> skipped("ESA WorldCover raster adapter requires the production profile");
                 case "tree-cover-loss-sync" -> skipped("GFW API key is not configured");
-                case "fire-hotspots-sync" -> skipped("FIRMS_MAP_KEY is not configured");
+                case "fire-hotspots-sync" -> syncFireHotspots();
                 case "hex-aggregation" -> {
                     if (demo) yield skipped("H3 aggregation is disabled in demo mode");
                     HexAggregationService.Result result = hexAggregation.aggregate();
@@ -61,16 +68,30 @@ public class ForestIngestionJobService {
         });
     }
 
-    @Scheduled(cron = "${forest.jobs.boundaries-sync}", zone = "${forest.jobs.zone}") public void boundariesSync() { run("boundaries-sync"); }
-    @Scheduled(cron = "${forest.jobs.forests-protected-sync}", zone = "${forest.jobs.zone}") public void forestsProtectedSync() { run("forests-protected-sync"); }
-    @Scheduled(cron = "${forest.jobs.land-cover-sync}", zone = "${forest.jobs.zone}") public void landCoverSync() { run("land-cover-sync"); }
-    @Scheduled(cron = "${forest.jobs.tree-cover-loss-sync}", zone = "${forest.jobs.zone}") public void treeCoverLossSync() { run("tree-cover-loss-sync"); }
-    @Scheduled(cron = "${forest.jobs.species-occurrences-sync}", zone = "${forest.jobs.zone}") public void speciesOccurrencesSync() { run("species-occurrences-sync"); }
-    @Scheduled(cron = "${forest.jobs.fire-hotspots-sync}", zone = "${forest.jobs.zone}") public void fireHotspotsSync() { run("fire-hotspots-sync"); }
-    @Scheduled(cron = "${forest.jobs.hex-aggregation}", zone = "${forest.jobs.zone}") public void hexAggregation() { run("hex-aggregation"); }
+    @Scheduled(cron = "${forest.jobs.boundaries-sync}", zone = "${forest.jobs.zone}") public void boundariesSync() { run("boundaries-sync", false); }
+    @Scheduled(cron = "${forest.jobs.forests-protected-sync}", zone = "${forest.jobs.zone}") public void forestsProtectedSync() { run("forests-protected-sync", false); }
+    @Scheduled(cron = "${forest.jobs.land-cover-sync}", zone = "${forest.jobs.zone}") public void landCoverSync() { run("land-cover-sync", false); }
+    @Scheduled(cron = "${forest.jobs.tree-cover-loss-sync}", zone = "${forest.jobs.zone}") public void treeCoverLossSync() { run("tree-cover-loss-sync", false); }
+    @Scheduled(cron = "${forest.jobs.species-occurrences-sync}", zone = "${forest.jobs.zone}") public void speciesOccurrencesSync() { run("species-occurrences-sync", false); }
+    @Scheduled(cron = "${forest.jobs.fire-hotspots-sync}", zone = "${forest.jobs.zone}") public void fireHotspotsSync() { run("fire-hotspots-sync", false); }
+    @Scheduled(cron = "${forest.jobs.hex-aggregation}", zone = "${forest.jobs.zone}") public void hexAggregation() { run("hex-aggregation", false); }
 
     private boolean enabled(String job) {
-        return environment.getProperty("FOREST_JOB_" + job.toUpperCase().replace('-', '_') + "_ENABLED", Boolean.class, false);
+        boolean defaultEnabled = "species-occurrences-sync".equals(job);
+        return environment.getProperty("FOREST_JOB_" + job.toUpperCase().replace('-', '_') + "_ENABLED",
+            Boolean.class, defaultEnabled);
+    }
+
+    public List<Map<String, Object>> details() {
+        var details = new ArrayList<Map<String, Object>>();
+        for (String job : JOBS) {
+            var detail = new LinkedHashMap<String, Object>();
+            detail.put("name", job);
+            detail.put("schedule", environment.getProperty("forest.jobs." + job, "not configured"));
+            detail.put("enabled", enabled(job));
+            details.add(detail);
+        }
+        return details;
     }
 
     private Counts syncBoundaries() {
@@ -138,6 +159,99 @@ public class ForestIngestionJobService {
             if (page.size() < limit) break;
         }
         return new Counts(read, inserted, updated, "SUCCESS", null);
+    }
+
+    private Counts syncFireHotspots() {
+        String key = environment.getProperty("FIRMS_MAP_KEY");
+        if (key == null || key.isBlank()) return skipped("FIRMS_MAP_KEY is not configured");
+        int days = environment.getProperty("FOREST_FIRMS_DAYS", Integer.class, 2);
+        if (days < 1 || days > 10) throw new IllegalArgumentException("FOREST_FIRMS_DAYS must be between 1 and 10");
+        String response = firms.get()
+            .uri("/api/area/csv/{key}/VIIRS_NOAA20_NRT/7.5,30.2,11.6,37.6/{days}",
+                key, days)
+            .retrieve().body(String.class);
+        if (response == null || response.isBlank()) return skipped("NASA FIRMS returned no CSV data");
+        String[] lines = response.split("\\R");
+        if (lines.length < 2) return skipped("NASA FIRMS returned no hotspot rows");
+        String[] headers = lines[0].split(",", -1);
+        Map<String, Integer> columns = new LinkedHashMap<>();
+        for (int i = 0; i < headers.length; i++) columns.put(headers[i].trim().toLowerCase(), i);
+        int read = 0, inserted = 0, updated = 0;
+        for (int row = 1; row < lines.length; row++) {
+            if (lines[row].isBlank()) continue;
+            String[] values = lines[row].split(",", -1);
+            String sourceId = firmsSourceId(columns, values);
+            if (sourceId == null) continue;
+            double latitude = firmsDouble(columns, values, "latitude");
+            double longitude = firmsDouble(columns, values, "longitude");
+            if (!Double.isFinite(latitude) || !Double.isFinite(longitude)
+                || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) continue;
+            OffsetDateTime detectedAt = firmsDetectedAt(columns, values);
+            if (detectedAt == null) continue;
+            boolean exists = jdbc.queryForObject(
+                "SELECT count(*) FROM fire_hotspot WHERE source='NASA FIRMS' AND source_id=?",
+                Integer.class, sourceId) > 0;
+            jdbc.update("""
+                INSERT INTO fire_hotspot(source, source_id, detected_at, latitude, longitude,
+                                         confidence, satellite, brightness, frp, day_night)
+                VALUES ('NASA FIRMS', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (source, source_id) DO UPDATE SET
+                    detected_at=EXCLUDED.detected_at, latitude=EXCLUDED.latitude,
+                    longitude=EXCLUDED.longitude, confidence=EXCLUDED.confidence,
+                    satellite=EXCLUDED.satellite, brightness=EXCLUDED.brightness,
+                    frp=EXCLUDED.frp, day_night=EXCLUDED.day_night
+                """, sourceId, detectedAt, latitude, longitude,
+                firmsText(columns, values, "confidence"),
+                firmsText(columns, values, "satellite"),
+                firmsNullableDouble(columns, values, "bright_ti4"),
+                firmsNullableDouble(columns, values, "frp"),
+                firmsText(columns, values, "daynight"));
+            read++;
+            if (exists) updated++; else inserted++;
+        }
+        jdbc.update("UPDATE data_source SET last_success=CURRENT_TIMESTAMP WHERE name='NASA FIRMS'");
+        return new Counts(read, inserted, updated, "SUCCESS", null);
+    }
+
+    private String firmsSourceId(Map<String, Integer> columns, String[] values) {
+        String date = firmsText(columns, values, "acq_date");
+        String time = firmsText(columns, values, "acq_time");
+        String latitude = firmsText(columns, values, "latitude");
+        String longitude = firmsText(columns, values, "longitude");
+        if (date == null || time == null || latitude == null || longitude == null) return null;
+        return "VIIRS_NOAA20_NRT:" + date + ":" + time + ":" + latitude + ":" + longitude;
+    }
+
+    private OffsetDateTime firmsDetectedAt(Map<String, Integer> columns, String[] values) {
+        String date = firmsText(columns, values, "acq_date");
+        String time = firmsText(columns, values, "acq_time");
+        if (date == null || time == null || time.length() != 4) return null;
+        try {
+            LocalDate day = LocalDate.parse(date);
+            LocalTime clock = LocalTime.of(Integer.parseInt(time.substring(0, 2)),
+                Integer.parseInt(time.substring(2)));
+            return OffsetDateTime.of(day, clock, ZoneOffset.UTC);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private String firmsText(Map<String, Integer> columns, String[] values, String name) {
+        Integer index = columns.get(name);
+        if (index == null || index >= values.length) return null;
+        String value = values[index].trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private double firmsDouble(Map<String, Integer> columns, String[] values, String name) {
+        String value = firmsText(columns, values, name);
+        if (value == null) return Double.NaN;
+        try { return Double.parseDouble(value); } catch (RuntimeException ignored) { return Double.NaN; }
+    }
+
+    private Double firmsNullableDouble(Map<String, Integer> columns, String[] values, String name) {
+        double value = firmsDouble(columns, values, name);
+        return Double.isFinite(value) ? value : null;
     }
 
     private Timestamp occurrenceTime(Map<?, ?> item) {

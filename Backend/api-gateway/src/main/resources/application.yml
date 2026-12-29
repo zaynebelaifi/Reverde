@@ -94,6 +94,24 @@ reverde:
       - /incidents/**
       - /recovery/**
       - /fire-risk/**
+    protected-write-paths:
+      - /forests/api/forest-zones
+      - /forests/api/forest-zones/**
+      - /forests/api/species
+      - /forests/api/species/**
+      - /forests/api/biodiversity-observations
+      - /forests/api/biodiversity-observations/*/review
+      - /forests/api/v1/forest/admin/jobs
+      - /forests/api/v1/forest/admin/jobs/**
+    officer-paths:
+      - /forests/api/forest-zones
+      - /forests/api/forest-zones/**
+      - /forests/api/species
+      - /forests/api/species/**
+      - /forests/api/biodiversity-observations/*/review
+    admin-paths:
+      - /forests/api/v1/forest/admin/jobs
+      - /forests/api/v1/forest/admin/jobs/**
     public-paths:
       - /recovery/hello
       - /recovery/v3/api-docs

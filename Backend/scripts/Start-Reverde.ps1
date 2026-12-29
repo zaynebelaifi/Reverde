@@ -29,6 +29,11 @@ if($InstallPython){
 if(!(Test-Path $python)){throw 'Initialize Python with -InstallPython.'}
 # All six business databases are separate databases on the project PostgreSQL server.
 if(!$SkipDatabase){
+ $previousPreference=$ErrorActionPreference;$ErrorActionPreference='Continue'
+ & docker compose -f (Join-Path $backend 'docker-compose.yml') up -d --wait forest-db *> (Join-Path $runtime 'forest-db.log')
+ $forestDbExit=$LASTEXITCODE;$ErrorActionPreference=$previousPreference
+ if($forestDbExit){throw "Forest PostgreSQL did not start. See $runtime/forest-db.log"}
+ Write-Output 'Forest PostgreSQL ready on 5433'
  & (Join-Path $PSScriptRoot 'Initialize-Databases.ps1') *> (Join-Path $runtime 'databases.log')
  if(!$?){throw "Database setup failed. See $runtime/databases.log"}
  Write-Output 'PostgreSQL ready on 5432: forest_db, fire_risk_db, incident_db, recovery_db, volunteer_db, resource_db'

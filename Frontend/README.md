@@ -16,6 +16,10 @@ For a standalone forest map demo when Docker/PostGIS is unavailable, start the s
 `Backend\forest-biodiversity-service\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo`,
 then open `http://localhost:4200/#/forests`. The map displays clearly labelled DEMO data.
 
+When the Forest backend is unavailable, the public Forest map still loads the bundled
+Tunisia governorate boundary and real GBIF occurrence records directly from the public
+GBIF API. It displays a "REAL DATA" banner and never substitutes demo metrics.
+
 Start the backend first with `Backend\run-all.bat -InstallPython`. The local
 gateway uses port 18080 to avoid the common 8080 conflict. Both clients call the API Gateway,
 never individual service ports.
@@ -37,7 +41,7 @@ The forest name is not duplicated in the database. See the [communication contra
 
 | Client | Where | Features |
 |---|---|---|
-| Web | Sidebar **Forest & biodiversity** or `http://localhost:4200/#/forests` | Forest zones, species catalog, zone-species links, biodiversity observation entry and history |
+| Web | Sidebar **Forest & biodiversity** or `http://localhost:4200/#/forests` | Interactive real map, clickable forest/GBIF/cell cards, forest zones, species catalog, zone-species links, moderated observations, and ADMIN ingestion-job controls |
 | Mobile | Bottom tab **Forest** | Browse/add zones and species, link a species to a zone, record field observations |
 | Web | Sidebar **Volunteer coordination** or `http://localhost:4200/#/volunteers` | Volunteer profiles and availability, activity calendar, registrations, attendance |
 | Mobile | Bottom tab **People** | Browse/add volunteers and activities, register for an activity, record attendance |
@@ -47,6 +51,11 @@ The forest name is not duplicated in the database. See the [communication contra
 | Web | Sidebar **Recovery & reforestation** or `http://localhost:4200/#/recovery` | Projects, project details, planting records, and live totals |
 | Mobile | Bottom tab **Incidents** | Responsive incident and damage-assessment CRUD, status actions, filters, and details |
 | Mobile | Bottom tab **Gear** | Stock overview, search and low-stock filter, equipment details, allocate to a recovery project, record a delivery, return equipment from the field |
+
+The Forest map always includes eight public Tunisian forest place markers (Ichkeul,
+Bou Hedma, Chambi, Ain Draham, Tabarka, Djebel Zaghouan, Beni Mtir, and Bulla Regia).
+They use OSM place coordinates and are shown with a forest emoji. A dedicated toggle
+shows or hides them; clicking a marker opens the place card.
 
 Server validation and conflict messages are displayed to users. Typed clients in `shared`
 cover Forest (`forest-api.ts`), Volunteers (`volunteer-api.ts`), Resources (`resource-api.ts`),

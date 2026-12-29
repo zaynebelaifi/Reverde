@@ -25,4 +25,3 @@
 - External data services may require credentials, rate limits, or network access unavailable in the execution environment. Jobs must remain resumable and fail gracefully, and DEMO data must be visibly labeled.
 - Existing shared Compose services and other members' services are out of scope. Changes will be limited to the forest service, frontend, required Compose additions, and documentation.
 - No secrets, rasters, build outputs, node modules, virtual environments, or generated local state may be committed.
-
