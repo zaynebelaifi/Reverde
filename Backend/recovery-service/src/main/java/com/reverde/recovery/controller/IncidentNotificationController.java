@@ -1,6 +1,7 @@
 package com.reverde.recovery.controller;
 
 import com.reverde.recovery.domain.IncidentNotification;
+import com.reverde.recovery.dto.PageResult;
 import com.reverde.recovery.service.IncidentNotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
@@ -22,5 +23,12 @@ public class IncidentNotificationController {
     @Operation(tags = {"Incident integration"}, summary = "List recent verified incident notifications received from Incident")
     public List<IncidentNotification> latest(@RequestParam(defaultValue = "20") int limit) {
         return notifications.latest(limit);
+    }
+
+    @GetMapping("/page")
+    @Operation(tags = {"Incident integration"}, summary = "Browse received incident notifications")
+    public PageResult<IncidentNotification> page(@RequestParam(defaultValue = "0") int page,
+                                                  @RequestParam(defaultValue = "10") int size) {
+        return notifications.page(page, size);
     }
 }

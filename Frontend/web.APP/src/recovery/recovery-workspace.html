@@ -17,6 +17,7 @@
   }
   @if (auth.endedReason()) {<p class="alert" role="alert">{{auth.endedReason()}}</p>}
   @if (auth.canReview()) {
+  <app-recovery-communication></app-recovery-communication>
   @if (notice()) {<p class="notice" role="status">{{notice()}}</p>}
   @if (error()) {<p class="alert" role="alert">{{error()}} <button class="link" (click)="loadProjects()">Retry</button></p>}
   <div class="overview-kpis">

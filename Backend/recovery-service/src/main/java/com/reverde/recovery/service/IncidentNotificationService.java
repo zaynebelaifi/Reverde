@@ -1,12 +1,14 @@
 package com.reverde.recovery.service;
 
 import com.reverde.recovery.domain.IncidentNotification;
+import com.reverde.recovery.dto.PageResult;
 import com.reverde.recovery.event.IncidentVerifiedEvent;
 import com.reverde.recovery.repository.IncidentNotificationRepository;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,15 @@ public class IncidentNotificationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 100.");
         }
         return notifications.findAllByOrderByVerifiedAtDesc(PageRequest.of(0, limit));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResult<IncidentNotification> page(int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be nonnegative and size must be between 1 and 100.");
+        }
+        var request = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "receivedAt", "id"));
+        return PageResult.from(notifications.findAll(request));
     }
 
     private static boolean invalidCoordinate(Double value, double min, double max) {
