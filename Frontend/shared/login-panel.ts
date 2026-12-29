@@ -11,13 +11,13 @@ import { AuthSession } from './auth-session';
   <section class="login" aria-labelledby="login-title">
     <div class="eyebrow">{{eyebrow()}}</div>
     <h1 id="login-title">Sign in</h1>
-    <p class="muted">Sign in to report fires and follow your reports. Officers sign in to review them.
+    <p class="muted">Sign in to {{purpose()}} Officers sign in to review and manage shared records.
       You will continue on the ReVerde login page, then come back here.</p>
     @if(auth.endedReason()){<p class="info" role="status">{{auth.endedReason()}}</p>}
     <button class="primary" type="button" (click)="auth.login()" [disabled]="auth.busy()">{{auth.busy() ? 'Please wait…' : 'Sign in'}}</button>
     <p class="switch">No account yet?
       <button type="button" class="link" (click)="auth.register()" [disabled]="auth.busy()">Create one</button></p>
-    <p class="note">Anyone can create an account to report a fire. Officer accounts are given by an administrator.</p>
+    <p class="note">{{note()}}</p>
   </section>`,
   styles: [`
   .login{max-width:420px;margin:48px auto;padding:30px;border:1px solid #dfe6de;border-radius:14px;background:#fff;box-shadow:0 10px 30px rgba(16,37,27,.06);display:flex;flex-direction:column}
@@ -32,5 +32,7 @@ import { AuthSession } from './auth-session';
 })
 export class LoginPanel {
   readonly auth = inject(AuthSession);
+  readonly purpose = input('report fires and follow your reports.');
+  readonly note = input('Anyone can create a REPORTER account. Officer accounts are given by an administrator.');
   readonly eyebrow = input('FIRE INCIDENTS · REVERDE');
 }

@@ -40,6 +40,8 @@ export class AuthSession {
   /** Officers and admins review reports: verify, close, delete, damage assessments, re-analysis, fire risk. */
   readonly canReview = computed(() => this.user()?.role === 'OFFICER' || this.user()?.role === 'ADMIN');
   readonly isAdmin = computed(() => this.user()?.role === 'ADMIN');
+  readonly canContribute = computed(() => this.user() !== null);
+  readonly canManageForest = computed(() => this.canReview());
   /** Set when the session ended on its own (expired or refused), or the sign-in failed, to explain the login screen. */
   readonly endedReason = signal('');
   readonly busy = signal(false);

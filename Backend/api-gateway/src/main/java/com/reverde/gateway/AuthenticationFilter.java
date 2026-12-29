@@ -36,7 +36,7 @@ import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 /**
- * Login check with Keycloak. On the protected paths (only /incidents/** for now) a request needs a valid access token
+ * Login check with Keycloak. On protected paths a request needs a valid access token
  * from the Keycloak realm "reverde", issued to the app client; otherwise it is answered 401 here and never reaches the
  * service. The token's signature is checked with Keycloak's public keys (JWKS, fetched once and cached), plus its
  * expiry, its realm and the client it was issued to. The user is passed on as X-User-Id (Keycloak user id),
@@ -56,21 +56,30 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
 
     private final ReactiveJwtDecoder decoder;
     private final List<PathPattern> protectedPaths;
+    private final List<PathPattern> protectedWritePaths;
     private final List<PathPattern> publicPaths;
+    private final List<PathPattern> officerPaths;
+    private final List<PathPattern> adminPaths;
 
     public AuthenticationFilter(AuthSettings settings, ReactiveJwtDecoder keycloakJwtDecoder) {
         this.decoder = keycloakJwtDecoder;
         PathPatternParser parser = PathPatternParser.defaultInstance;
         this.protectedPaths = settings.protectedPaths().stream().map(parser::parse).toList();
+        this.protectedWritePaths = settings.protectedWritePaths().stream().map(parser::parse).toList();
         this.publicPaths = settings.publicPaths().stream().map(parser::parse).toList();
+        this.officerPaths = settings.officerPaths().stream().map(parser::parse).toList();
+        this.adminPaths = settings.adminPaths().stream().map(parser::parse).toList();
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         var request = exchange.getRequest();
         PathContainer path = request.getPath().pathWithinApplication();
-        boolean needsLogin = request.getMethod() != HttpMethod.OPTIONS
-                && protectedPaths.stream().anyMatch(p -> p.matches(path))
+        boolean safeMethod = request.getMethod() == HttpMethod.GET || request.getMethod() == HttpMethod.HEAD
+                || request.getMethod() == HttpMethod.OPTIONS;
+        boolean protectedRoute = protectedPaths.stream().anyMatch(p -> p.matches(path));
+        boolean protectedWrite = !safeMethod && protectedWritePaths.stream().anyMatch(p -> p.matches(path));
+        boolean needsLogin = (protectedRoute || protectedWrite)
                 && publicPaths.stream().noneMatch(p -> p.matches(path));
         if (!needsLogin) return chain.filter(withUser(exchange, null));
 
@@ -80,7 +89,19 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         }
         return decoder.decode(authorization.substring(7).trim())
                 .map(AuthenticationFilter::user)
-                .flatMap(user -> chain.filter(withUser(exchange, user)))
+                .flatMap(user -> {
+                    boolean officerOnly = officerPaths.stream().anyMatch(p -> p.matches(path));
+                    boolean adminOnly = adminPaths.stream().anyMatch(p -> p.matches(path));
+                    if (adminOnly && !user.role().equals("ADMIN")) {
+                        return problem(exchange, HttpStatus.FORBIDDEN,
+                                "This forest operation requires an ADMIN account");
+                    }
+                    if (officerOnly && !user.role().equals("OFFICER") && !user.role().equals("ADMIN")) {
+                        return problem(exchange, HttpStatus.FORBIDDEN,
+                                "This forest operation requires an OFFICER or ADMIN account");
+                    }
+                    return chain.filter(withUser(exchange, user));
+                })
                 .onErrorResume(BadJwtException.class, e ->
                         problem(exchange, HttpStatus.UNAUTHORIZED, "Log in first: the token is missing or has expired"))
                 .onErrorResume(org.springframework.security.oauth2.jwt.JwtException.class, e -> {
@@ -170,12 +191,16 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
 
     @ConfigurationProperties("reverde.auth")
     public record AuthSettings(String jwkSetUri, String realm, String clientId,
-                               List<String> protectedPaths, List<String> publicPaths) {
+                               List<String> protectedPaths, List<String> protectedWritePaths,
+                               List<String> publicPaths, List<String> officerPaths, List<String> adminPaths) {
         public AuthSettings {
             realm = realm == null || realm.isBlank() ? "reverde" : realm;
             clientId = clientId == null || clientId.isBlank() ? "reverde-app" : clientId;
             protectedPaths = protectedPaths == null ? List.of() : List.copyOf(protectedPaths);
+            protectedWritePaths = protectedWritePaths == null ? List.of() : List.copyOf(protectedWritePaths);
             publicPaths = publicPaths == null ? List.of() : List.copyOf(publicPaths);
+            officerPaths = officerPaths == null ? List.of() : List.copyOf(officerPaths);
+            adminPaths = adminPaths == null ? List.of() : List.copyOf(adminPaths);
         }
     }
 

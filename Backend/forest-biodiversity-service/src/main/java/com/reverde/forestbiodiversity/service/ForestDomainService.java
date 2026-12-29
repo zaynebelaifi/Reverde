@@ -2,6 +2,7 @@ package com.reverde.forestbiodiversity.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.reverde.forestbiodiversity.domain.BiodiversityObservation;
@@ -23,10 +24,13 @@ public class ForestDomainService {
     private final SpeciesRepository species;
     private final ForestSpeciesRepository forestSpecies;
     private final BiodiversityObservationRepository observations;
+    private final ApplicationEventPublisher events;
 
     public ForestDomainService(ForestZoneRepository zones, SpeciesRepository species,
-            ForestSpeciesRepository forestSpecies, BiodiversityObservationRepository observations) {
-        this.zones = zones; this.species = species; this.forestSpecies = forestSpecies; this.observations = observations;
+            ForestSpeciesRepository forestSpecies, BiodiversityObservationRepository observations,
+            ApplicationEventPublisher events) {
+        this.zones = zones; this.species = species; this.forestSpecies = forestSpecies;
+        this.observations = observations; this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -92,17 +96,35 @@ public class ForestDomainService {
     }
 
     @Transactional(readOnly = true)
-    public List<ObservationResponse> observations(Long zoneId, Long speciesId) {
+    public List<ObservationResponse> observations(Long zoneId, Long speciesId, String userId, String role) {
         if (zoneId != null) requireZone(zoneId);
         if (speciesId != null) requireSpecies(speciesId);
-        return observations.search(zoneId, speciesId).stream().map(this::view).toList();
+        boolean reviewer = "OFFICER".equals(role) || "ADMIN".equals(role);
+        return observations.search(zoneId, speciesId).stream()
+            .filter(item -> reviewer || ("APPROVED".equals(item.getReviewStatus())
+                || (userId != null && userId.equals(item.getSubmittedBy()))))
+            .map(this::view).toList();
     }
-    public ObservationResponse createObservation(ObservationRequest request) {
+    public ObservationResponse createObservation(ObservationRequest request, String userId) {
         ForestZone zone = requireZone(request.forestZoneId()); Species item = requireSpecies(request.speciesId());
         LocalDateTime observedAt = request.observedAt();
         if (observedAt.isAfter(LocalDateTime.now().plusMinutes(5)))
             throw new IllegalArgumentException("observedAt cannot be in the future.");
-        return view(observations.save(new BiodiversityObservation(zone, item, observedAt, cleanOptional(request.notes()))));
+        BiodiversityObservation observation = new BiodiversityObservation(zone, item, observedAt, cleanOptional(request.notes()));
+        observation.submitter(userId);
+        return view(observations.save(observation));
+    }
+    public ObservationResponse reviewObservation(Long id, String status, String reviewedById) {
+        if (!"APPROVED".equals(status) && !"DENIED".equals(status))
+            throw new IllegalArgumentException("Review status must be APPROVED or DENIED.");
+        BiodiversityObservation observation = observations.findById(id)
+            .orElseThrow(() -> new DomainNotFoundException("Observation " + id + " was not found."));
+        observation.review(status);
+        if ("APPROVED".equals(status)) {
+            events.publishEvent(com.reverde.forestbiodiversity.event.BiodiversityObservationApproved
+                .of(observation, reviewedById));
+        }
+        return view(observation);
     }
 
     private ForestZone requireZone(Long id) { return zones.findById(id).orElseThrow(() -> new DomainNotFoundException("Forest zone " + id + " was not found.")); }
@@ -116,7 +138,7 @@ public class ForestDomainService {
     private ObservationResponse view(BiodiversityObservation observation) {
         Species s = observation.getSpecies(); ForestZone z = observation.getForestZone();
         return new ObservationResponse(observation.getId(), z.getId(), z.getName(), s.getId(), s.getCommonName(),
-            s.getScientificName(), observation.getObservedAt(), observation.getNotes());
+            s.getScientificName(), observation.getObservedAt(), observation.getNotes(), observation.getSubmittedBy(), observation.getReviewStatus());
     }
     private String clean(String value) { return value.trim(); }
     private String cleanOptional(String value) { return value == null || value.isBlank() ? null : value.trim(); }

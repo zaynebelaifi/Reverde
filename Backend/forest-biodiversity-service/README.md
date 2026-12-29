@@ -42,10 +42,53 @@ Eureka's `lb://FOREST-BIODIVERSITY-SERVICE` route. Service-local paths are:
 | GET, PUT, DELETE | `/api/species/{id}` | Read, update, or delete an unused species |
 | GET | `/api/biodiversity-observations?forestZoneId={id}` | List observations, optionally filtered |
 | POST | `/api/biodiversity-observations` | Record an observation; returns 201 and `Location` |
+| POST | `/api/biodiversity-observations/{id}/review` | OFFICER/ADMIN approve or deny a reporter observation |
+| GET | `/api/v1/forest/admin/jobs` | List cron schedules, enabled state, and latest ingestion runs |
+| POST | `/api/v1/forest/admin/jobs/{job}/run` | ADMIN manual run; scheduled jobs remain controlled by environment configuration |
 
 For example, `GET http://localhost:18080/forests/api/forest-zones` is routed through Eureka and the gateway load balancer.
-Errors use RFC 7807 problem responses. A zone or species referenced by an observation must exist. RabbitMQ events and
-JWT authentication shown in the architecture diagrams are proposed integrations and are not enabled in this increment.
+Errors use RFC 7807 problem responses. A zone or species referenced by an observation must exist.
+Gateway JWT validation and Forest role enforcement are enabled. Approved biodiversity
+observations publish `BiodiversityObservationApproved` asynchronously to the shared
+`reverde.events` topic exchange using routing key `forest.observation.approved`.
+The event is sent after the database transaction commits. RabbitMQ outage is logged
+and does not undo the approval or fail the HTTP response.
+
+The event envelope contains `eventId`, `type`, `occurredAt`, observation/zone/species
+IDs, observed time, submitter ID, and reviewer ID/name. It contains no password or
+other personal account data. A consumer can deduplicate on `eventId`.
+
+## Real-data ingestion
+
+The service has scheduled adapters for boundaries, GBIF occurrences, forests/protected areas,
+land cover, tree-cover loss, fire hotspots, and H3 aggregation. Their cron expressions use
+the `Africa/Tunis` zone and can be overridden by `FOREST_JOB_*` variables.
+
+The GBIF occurrence adapter is the implemented real-data source. An ADMIN can trigger it from
+the Forest workspace or with `POST /api/v1/forest/admin/jobs/species-occurrences-sync/run`.
+Manual runs intentionally bypass the schedule-enable flag, so an administrator can verify
+the adapter without changing the server environment. The GBIF cron is enabled by default;
+set `FOREST_JOB_SPECIES_OCCURRENCES_SYNC_ENABLED=false` to disable scheduled execution.
+
+Useful variables:
+
+- `FOREST_GBIF_PAGE_SIZE` (default `100`)
+- `FOREST_GBIF_MAX_ROWS` (default `500`)
+- `FOREST_JOB_SPECIES_OCCURRENCES_SYNC_ENABLED`
+- `FOREST_JOB_SPECIES` (cron expression)
+
+## Fire alerts
+
+The `fire-hotspots-sync` adapter reads NASA FIRMS VIIRS detections for Tunisia.
+It requires `FIRMS_MAP_KEY` and stores only the source ID, time, coordinates,
+confidence, satellite, brightness, fire radiative power, and day/night flag.
+
+The map endpoint is `GET /api/v1/forest/map/fire-hotspots?days=2`.
+The frontend shows a pulsing red marker, an alert banner, and a detail card.
+The UI labels these records as satellite detections, not confirmed incidents.
+
+The current local environment does not contain `FIRMS_MAP_KEY`; the job therefore
+returns `SKIPPED` and the map shows an unavailable feed instead of fabricated fire data.
 
 For the combined local project, initialize the shared server using
 `Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its
