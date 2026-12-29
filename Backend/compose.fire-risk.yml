@@ -1,0 +1,25 @@
+# Runs fire-risk-service in Docker. Its database fire_risk_db is on the project PostgreSQL (docker-compose.yml, 5432).
+name: reverde-fire-risk
+services:
+  fire-risk-service:
+    build: ./fire-risk-service
+    environment:
+      # Same port as the IntelliJ run on purpose: only one of the two may run at a time.
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://host.docker.internal:5432/fire_risk_db
+      DB_USERNAME: ${DB_USERNAME:-fire_risk}
+      DB_PASSWORD: ${DB_PASSWORD:-fire_risk_dev}
+      EUREKA_URL: http://host.docker.internal:8761/eureka/
+      # Eureka and the Gateway run on Windows, so advertise the port published there.
+      SERVICE_HOST: localhost
+      # Forest and Analytics register as "localhost"; from the container they are on the host (DockerHostConfig).
+      REVERDE_DOCKER_HOST: host.docker.internal
+    ports:
+      - "127.0.0.1:8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$${SERVER_PORT}/hello || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped

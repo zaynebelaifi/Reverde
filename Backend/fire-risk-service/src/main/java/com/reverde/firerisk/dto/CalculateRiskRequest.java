@@ -1,6 +1,9 @@
 package com.reverde.firerisk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
-public record CalculateRiskRequest(@NotNull @Positive Long weatherRecordId) {}
+@Schema(description = "Weather record to calculate from")
+public record CalculateRiskRequest(
+        @Schema(description = "Weather record id", example = "1") @NotNull @Positive Long weatherRecordId) {}
