@@ -13,6 +13,9 @@ import {
 
 type Tab = 'dashboard' | 'assessments' | 'weather' | 'thresholds';
 type FormTab = Exclude<Tab, 'dashboard'>;
+type AssessmentSort = 'newest' | 'highest-risk' | 'lowest-risk' | 'zone';
+type HistoryPoint = { row: RiskAssessment; x: number; y: number };
+type HistoryBand = { riskLevel: RiskLevel; minimumScore: number; maximumScore: number; y: number; height: number };
 
 @Component({
   selector: 'app-fire-risk-workspace',
@@ -44,11 +47,73 @@ export class FireRiskWorkspace {
   readonly assessments = signal<RiskAssessment[]>([]);
   readonly weatherRecords = signal<WeatherRecord[]>([]);
   readonly thresholds = signal<RiskThreshold[]>([]);
+  readonly printingAssessment = signal<RiskAssessment | null>(null);
+  readonly printTimestamp = signal(new Date());
   readonly formTab = signal<FormTab | null>(null);
   readonly editingId = signal<number | null>(null);
+  readonly assessmentSort = signal<AssessmentSort>('newest');
+  readonly assessmentSearch = signal('');
+  readonly historyZoneId = signal<number | null>(null);
 
   readonly orderedAssessments = computed(() => [...this.assessments()].sort((a, b) => Date.parse(b.assessedAt) - Date.parse(a.assessedAt)));
+  readonly sortedAssessments = computed(() => {
+    const rows = [...this.orderedAssessments()];
+    const query = this.assessmentSearch().trim().toLocaleLowerCase();
+    let sorted: RiskAssessment[];
+    switch (this.assessmentSort()) {
+      case 'highest-risk':
+        sorted = rows.sort((a, b) => b.riskScore - a.riskScore);
+        break;
+      case 'lowest-risk':
+        sorted = rows.sort((a, b) => a.riskScore - b.riskScore);
+        break;
+      case 'zone':
+        sorted = rows.sort((a, b) => this.zoneName(a.forestZoneId).localeCompare(this.zoneName(b.forestZoneId)));
+        break;
+      default:
+        sorted = rows;
+    }
+    if (!query) return sorted;
+    return sorted.filter(row => {
+      const zone = this.zoneFor(row.forestZoneId);
+      const fields = [this.zoneName(row.forestZoneId), zone?.governorate, row.riskScore,
+        row.riskLevel, this.levelLabel(row.riskLevel), row.source, this.sourceLabel(row.source)];
+      return fields.some(value => String(value ?? '').toLocaleLowerCase().includes(query));
+    });
+  });
   readonly orderedWeather = computed(() => [...this.weatherRecords()].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)));
+  readonly historyZoneIds = computed(() => [...new Set(this.assessments().map(row => row.forestZoneId))]
+    .sort((a, b) => this.zoneName(a).localeCompare(this.zoneName(b))));
+  readonly activeHistoryZoneId = computed(() => {
+    const zones = this.historyZoneIds();
+    const selected = this.historyZoneId();
+    return selected !== null && zones.includes(selected) ? selected : zones[0] ?? null;
+  });
+  readonly historyAssessments = computed(() => {
+    const zoneId = this.activeHistoryZoneId();
+    if (zoneId === null) return [];
+    return this.assessments().filter(row => row.forestZoneId === zoneId)
+      .sort((a, b) => Date.parse(a.assessedAt) - Date.parse(b.assessedAt) || a.id - b.id);
+  });
+  readonly historyPoints = computed<HistoryPoint[]>(() => {
+    const rows = this.historyAssessments();
+    return rows.map((row, index) => ({
+      row,
+      x: rows.length < 2 ? 342 : 64 + index * (556 / (rows.length - 1)),
+      y: this.historyY(row.riskScore)
+    }));
+  });
+  readonly historyPolyline = computed(() => this.historyPoints().map(point => `${point.x},${point.y}`).join(' '));
+  readonly historyBands = computed<HistoryBand[]>(() => {
+    const ranges = this.thresholds().length ? this.thresholds() : [
+      { riskLevel: 'LOW' as RiskLevel, minimumScore: 0, maximumScore: 25 },
+      { riskLevel: 'MODERATE' as RiskLevel, minimumScore: 26, maximumScore: 60 },
+      { riskLevel: 'HIGH' as RiskLevel, minimumScore: 61, maximumScore: 80 },
+      { riskLevel: 'VERY_HIGH' as RiskLevel, minimumScore: 81, maximumScore: 100 }
+    ];
+    return ranges.map(range => ({ ...range, y: this.historyY(range.maximumScore),
+      height: Math.max(0, (range.maximumScore - range.minimumScore) * 1.8) }));
+  });
   readonly severeCount = computed(() => this.assessments().filter(a => a.riskLevel === 'HIGH' || a.riskLevel === 'VERY_HIGH').length);
   readonly averageScore = computed(() => {
     const rows = this.assessments();
@@ -110,6 +175,14 @@ export class FireRiskWorkspace {
     return this.zones().find(zone => zone.id === id)?.name ?? `Zone #${id}`;
   }
 
+  zoneFor(id: number) { return this.zones().find(zone => zone.id === id) ?? null; }
+  historyY(score: number) { return 220 - Math.max(0, Math.min(100, score)) * 1.8; }
+  historyPointLabel(row: RiskAssessment) {
+    const weather = this.weatherFor(row.weatherRecordId);
+    const temperature = weather ? ` · ${weather.temperatureCelsius} °C` : '';
+    return `${new Date(row.assessedAt).toLocaleString()} · ${row.riskScore} / 100 · ${this.levelLabel(row.riskLevel)}${temperature}`;
+  }
+
   /** Asks Analytics (through Fire Risk) for a score and saves the assessment (contract C17). */
   async calculate(row: WeatherRecord) {
     this.saving.set(true);
@@ -129,6 +202,11 @@ export class FireRiskWorkspace {
     this.assessmentForm = { forestZoneId: row.forestZoneId, riskScore: row.riskScore, riskLevel: row.riskLevel,
       assessedAt: this.toLocalDateTime(row.assessedAt), weatherRecordId: row.weatherRecordId };
     this.showForm('assessments', row.id);
+  }
+  printAssessment(row: RiskAssessment) {
+    this.printTimestamp.set(new Date());
+    this.printingAssessment.set(row);
+    window.setTimeout(() => window.print(), 100);
   }
   newWeather() { this.weatherForm = this.emptyWeather(); this.showForm('weather'); }
   editWeather(row: WeatherRecord) {

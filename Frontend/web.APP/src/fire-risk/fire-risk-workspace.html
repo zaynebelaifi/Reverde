@@ -82,6 +82,42 @@
                 </article>
             </div>
 
+            <article class="panel history-panel">
+                <header><div><h2>Risk history</h2><span class="subtle">Saved assessments over time · score from 0 to 100</span></div>
+                    @if (historyZoneIds().length) {<label class="sort-control history-zone">Forest zone
+                        <select aria-label="Choose a forest zone for risk history" [ngModel]="activeHistoryZoneId()" (ngModelChange)="historyZoneId.set(+$event)">
+                            @for (zoneId of historyZoneIds(); track zoneId) {<option [ngValue]="zoneId">{{zoneName(zoneId)}}</option>}
+                        </select>
+                    </label>}
+                </header>
+                @if (activeHistoryZoneId() !== null) {
+                    <div class="history-chart-wrap">
+                        <svg class="history-chart" viewBox="0 0 640 270" role="img" [attr.aria-label]="'Risk score history for '+zoneName(activeHistoryZoneId())">
+                            @for (band of historyBands(); track band.riskLevel) {
+                                <rect class="history-band {{band.riskLevel}}" x="64" [attr.y]="band.y" width="556" [attr.height]="band.height"></rect>
+                            }
+                            <line class="history-axis" x1="64" y1="40" x2="64" y2="220"></line>
+                            <line class="history-axis" x1="64" y1="220" x2="620" y2="220"></line>
+                            <line class="history-gridline" x1="64" y1="40" x2="620" y2="40"></line><text class="history-tick" x="52" y="44" text-anchor="end">100</text>
+                            <line class="history-gridline" x1="64" y1="85" x2="620" y2="85"></line><text class="history-tick" x="52" y="89" text-anchor="end">75</text>
+                            <line class="history-gridline" x1="64" y1="130" x2="620" y2="130"></line><text class="history-tick" x="52" y="134" text-anchor="end">50</text>
+                            <line class="history-gridline" x1="64" y1="175" x2="620" y2="175"></line><text class="history-tick" x="52" y="179" text-anchor="end">25</text>
+                            <text class="history-tick" x="52" y="224" text-anchor="end">0</text>
+                            @if (historyPoints().length > 1) {<polyline class="history-line" [attr.points]="historyPolyline()"></polyline>}
+                            @for (point of historyPoints(); track point.row.id) {
+                                <circle class="history-point {{point.row.riskLevel}}" [attr.cx]="point.x" [attr.cy]="point.y" r="5"><title>{{historyPointLabel(point.row)}}</title></circle>
+                            }
+                            @if (historyAssessments().length) {
+                                <text class="history-date" x="64" y="250">{{historyAssessments()[0].assessedAt | date:'mediumDate'}}</text>
+                                @if (historyAssessments().length > 1) {<text class="history-date" x="620" y="250" text-anchor="end">{{historyAssessments()[historyAssessments().length - 1].assessedAt | date:'mediumDate'}}</text>}
+                            }
+                        </svg>
+                    </div>
+                    @if (historyAssessments().length === 1) {<p class="history-note">Only one saved assessment is available for this zone so far. Add another to show a trend.</p>}
+                    @else {<p class="history-note">{{historyAssessments().length}} saved assessments · Hover or tap a point for its date, risk, score, and linked temperature.</p>}
+                } @else {<p class="empty">No assessment history yet. The chart will appear after the first assessment is recorded.</p>}
+            </article>
+
             <article class="panel">
                 <header><h2>Recent risk assessments</h2><button class="link" (click)="open('assessments')">View all ›</button></header>
                 @if (orderedAssessments().length) {<div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Risk level</th><th>Score</th><th>Source</th><th>Weather record</th><th>Assessed</th></tr></thead><tbody>
@@ -92,10 +128,31 @@
     }
 
     @if (tab() === 'assessments') {
-        <div class="toolbar"><span class="subtle grow">Record and review risk scores for each forest zone.</span>@if(auth.canReview()){<button class="primary" (click)="newAssessment()">+ Manual assessment</button>}</div>
+        <div class="toolbar"><span class="subtle grow">Record and review risk scores for each forest zone.</span><label class="search-control">Search <input type="search" aria-label="Search risk assessments" placeholder="Zone, risk, score, source…" [ngModel]="assessmentSearch()" (ngModelChange)="assessmentSearch.set($event)"></label><label class="sort-control">Sort by <select aria-label="Sort risk assessments" [ngModel]="assessmentSort()" (ngModelChange)="assessmentSort.set($event)"><option value="newest">Newest</option><option value="highest-risk">Highest risk</option><option value="lowest-risk">Lowest risk</option><option value="zone">Zone A–Z</option></select></label>@if(auth.canReview()){<button class="primary" (click)="newAssessment()">+ Manual assessment</button>}</div>
         <article class="panel flush"><div class="table-wrap"><table><thead><tr><th>Forest zone</th><th>Risk level</th><th>Score</th><th>Source</th><th>Weather</th><th>Assessed at</th><th class="right">Actions</th></tr></thead><tbody>
-            @for (row of orderedAssessments(); track row.id) {<tr><td><strong>{{zoneName(row.forestZoneId)}}</strong></td><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><div class="gauge"><span class="qty" [class.warn]="row.riskScore >= 61">{{row.riskScore}}</span><div class="bar mini {{scoreClass(row.riskScore)}}"><span [style.width.%]="scoreWidth(row.riskScore)"></span></div></div></td><td><span class="source {{row.source}}">{{sourceLabel(row.source)}}</span></td><td>@if (weatherFor(row.weatherRecordId); as weather) {<span>{{zoneName(weather.forestZoneId)}} · {{weather.temperatureCelsius}}°C</span>} @else {—}</td><td>{{row.assessedAt | date:'medium'}}</td><td class="row-actions">@if(auth.canReview()){<button class="icon" title="Edit" aria-label="Edit assessment for {{zoneName(row.forestZoneId)}}" (click)="editAssessment(row)">✎</button>}@if(auth.canReview()){<button class="icon danger" title="Delete" aria-label="Delete assessment for {{zoneName(row.forestZoneId)}}" (click)="deleteAssessment(row)">✕</button>}</td></tr>} @empty {@if (!loading()) {<tr><td colspan="6" class="empty">No risk assessments have been recorded.</td></tr>}}
+            @for (row of sortedAssessments(); track row.id) {<tr><td><strong>{{zoneName(row.forestZoneId)}}</strong></td><td><span class="badge {{row.riskLevel}}">{{levelLabel(row.riskLevel)}}</span></td><td><div class="gauge"><span class="qty" [class.warn]="row.riskScore >= 61">{{row.riskScore}}</span><div class="bar mini {{scoreClass(row.riskScore)}}"><span [style.width.%]="scoreWidth(row.riskScore)"></span></div></div></td><td><span class="source {{row.source}}">{{sourceLabel(row.source)}}</span></td><td>@if (weatherFor(row.weatherRecordId); as weather) {<span>{{zoneName(weather.forestZoneId)}} · {{weather.temperatureCelsius}}°C</span>} @else {—}</td><td>{{row.assessedAt | date:'medium'}}</td><td class="row-actions"><button class="icon" title="Print assessment" aria-label="Print assessment for {{zoneName(row.forestZoneId)}}" (click)="printAssessment(row)">⎙</button>@if(auth.canReview()){<button class="icon" title="Edit" aria-label="Edit assessment for {{zoneName(row.forestZoneId)}}" (click)="editAssessment(row)">✎</button>}@if(auth.canReview()){<button class="icon danger" title="Delete" aria-label="Delete assessment for {{zoneName(row.forestZoneId)}}" (click)="deleteAssessment(row)">✕</button>}</td></tr>} @empty {@if (!loading()) {<tr><td colspan="7" class="empty">{{assessmentSearch().trim() ? 'No assessments match your search.' : 'No risk assessments have been recorded.'}}</td></tr>}}
         </tbody></table></div></article>
+    }
+
+    @if (printingAssessment(); as report) {
+        <article class="print-report" aria-label="Printable fire risk assessment">
+            <header class="print-header"><div><div class="eyebrow">REVERDE · FOREST OPERATIONS</div><h1>Fire risk assessment</h1></div><span class="print-id">Assessment #{{report.id}}</span></header>
+            <p class="print-lead">Assessment record for <strong>{{zoneName(report.forestZoneId)}}</strong>.</p>
+            <section class="print-summary"><span>Risk level</span><strong>{{levelLabel(report.riskLevel)}}</strong><span>Risk score</span><strong>{{report.riskScore}} / 100</strong></section>
+            <h2>Location</h2>
+            @if (zoneFor(report.forestZoneId); as zone) {
+                <dl class="print-details"><div><dt>Forest zone</dt><dd>{{zone.name}}</dd></div><div><dt>Governorate</dt><dd>{{zone.governorate}}</dd></div>
+                    @if (zone.latitude !== null && zone.longitude !== null) {<div><dt>Coordinates</dt><dd>{{zone.latitude}}, {{zone.longitude}}</dd></div>}
+                </dl>
+            } @else {<p class="print-muted">Zone details are unavailable.</p>}
+            <h2>Assessment details</h2>
+            <dl class="print-details"><div><dt>Assessed at</dt><dd>{{report.assessedAt | date:'medium'}}</dd></div><div><dt>Assessment source</dt><dd>{{sourceLabel(report.source)}}</dd></div></dl>
+            <h2>Weather observation</h2>
+            @if (weatherFor(report.weatherRecordId); as weather) {
+                <dl class="print-details"><div><dt>Temperature</dt><dd>{{weather.temperatureCelsius}} °C</dd></div><div><dt>Humidity</dt><dd>{{weather.humidityPercent}}%</dd></div><div><dt>Wind speed</dt><dd>{{weather.windSpeedKph}} km/h</dd></div><div><dt>Rainfall</dt><dd>{{weather.rainfallMm}} mm</dd></div><div><dt>Recorded at</dt><dd>{{weather.recordedAt | date:'medium'}}</dd></div></dl>
+            } @else {<p class="print-muted">No weather observation is linked to this assessment.</p>}
+            <footer class="print-footer">Printed from the ReVerde Fire Risk workspace · {{printTimestamp() | date:'medium'}}</footer>
+        </article>
     }
 
     @if (tab() === 'weather') {
