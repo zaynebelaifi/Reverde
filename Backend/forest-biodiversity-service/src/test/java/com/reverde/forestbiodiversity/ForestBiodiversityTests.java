@@ -122,6 +122,23 @@ class ForestBiodiversityTests {
             .andExpect(status().isNotFound());
     }
 
+    @Test void onlyOfficersAndAdminsManageForestDataAndJobs() throws Exception {
+        for (String path : java.util.List.of("/api/forest-zones", "/api/species", "/api/biodiversity-observations/1/review",
+                "/api/v1/forest/admin/jobs/unknown/run")) {
+            mockMvc.perform(post(path).contentType(APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+            mockMvc.perform(post(path).header("X-User-Id", "reporter-1").header("X-User-Role", "REPORTER")
+                .contentType(APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get("/api/v1/forest/admin/jobs")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/forest/admin/jobs").header("X-User-Id", "reporter-1")
+            .header("X-User-Role", "REPORTER")).andExpect(status().isForbidden());
+        for (String role : java.util.List.of("OFFICER", "ADMIN")) {
+            // Allowed through to the controller, which refuses the unknown job name.
+            mockMvc.perform(post("/api/v1/forest/admin/jobs/unknown/run")
+                .header("X-User-Id", "user-1").header("X-User-Role", role)).andExpect(status().isBadRequest());
+        }
+    }
+
     @Test void observationsStayPrivateUntilApprovedAndReviewersCanModerateThem() throws Exception {
         ForestZone zone = zones.saveAndFlush(new ForestZone("Jebel Zaghouan", "Zaghouan", 36.35, 10.15));
         Species tree = species.saveAndFlush(new Species("Aleppo pine", "Pinus halepensis", "Tree"));

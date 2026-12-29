@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!*.py
+!models
+!models/fire_cnn.pt
+!models/fire_cnn_report.json

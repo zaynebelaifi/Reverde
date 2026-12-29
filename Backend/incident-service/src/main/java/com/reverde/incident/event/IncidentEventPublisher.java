@@ -9,10 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/**
- * Sends incident events to RabbitMQ only after the incident database transaction commits, so a change that
- * fails is never announced. If RabbitMQ is down the change still succeeds; the event is logged as not sent.
- */
 @Component
 public class IncidentEventPublisher {
     private static final Logger log = LoggerFactory.getLogger(IncidentEventPublisher.class);
@@ -46,7 +42,6 @@ public class IncidentEventPublisher {
             template.convertAndSend(exchange, verifiedRoutingKey, event);
             log.info("Published {} for incident {} ({}) to {}", verifiedRoutingKey, event.incidentId(), event.eventId(), exchange);
         } catch (AmqpException exception) {
-            // The verification is already saved; do not turn it into a failed HTTP response.
             log.error("Could not publish IncidentVerified {} for incident {}: {}", event.eventId(), event.incidentId(), exception.getMessage());
         }
     }

@@ -12,7 +12,8 @@ export function parseForestMapHash(hash: string): ForestMapState {
   const view = (values.get('v') ?? '').split(',').map(Number);
   return {
     layer: values.get('l') ?? 'standard',
-    view: view.length === 3 && view.every(Number.isFinite)
+    view: view.length === 3 && view.every(Number.isFinite) && Math.abs(view[0]) <= 180
+      && Math.abs(view[1]) <= 85 && view[2] >= 2 && view[2] <= 18
       ? { lng: view[0], lat: view[1], zoom: view[2] }
       : { lng: 9.75, lat: 35.9372, zoom: 6.22 },
     metric: values.get('m') ?? 'biodiversityScore',
@@ -31,5 +32,5 @@ export function forestMapHash(state: ForestMapState): string {
     f: state.percentile
   });
   if (state.selected) values.set('s', state.selected);
-  return `#${values.toString()}`;
+  return `#/forests?${values.toString()}`;
 }

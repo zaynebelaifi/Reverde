@@ -29,7 +29,7 @@ public class ForestJobController {
         var response = new LinkedHashMap<String, Object>();
         response.put("job", job);
         response.put("status", "accepted");
-        response.put("message", "Job executed; inspect latestRuns for its recorded result.");
+        response.put("message", "Job queued; progress and the final result appear below.");
         return ResponseEntity.accepted().body(response);
     }
 }

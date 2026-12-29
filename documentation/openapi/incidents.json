@@ -2,40 +2,1809 @@
   "openapi": "3.0.1",
   "info": {
     "title": "Reverde | Fire Incidents",
-    "description": "Fire incident records, verification status, and damage assessments.\n\nCurrent implementation: service connectivity only. Domain CRUD, persistence, and authentication are planned and are not exposed by this API yet. Use the centralized gateway Swagger UI to call this service through discovery and load balancing.",
+    "description": "Manage forest fire incidents, incident status transitions, and associated damage assessments. Creation and forest-zone changes validate the zone via OpenFeign and Eureka. Read-only /api/incidents contracts provide id, status and forestZoneId to Biodiversity and Recovery. Through the API gateway every route except /hello needs a Keycloak access token (realm reverde, client reverde-app); the gateway passes the user as X-User-Id, X-User-Name and X-User-Role. REPORTER: own reports only; OFFICER and ADMIN: everything. Calls from other services need a token on /api/incidents only.",
     "version": "1.0.0"
   },
   "servers": [
     {
-      "description": "Public gateway route",
-      "url": "/incidents"
+      "url": "http://localhost:18080/incidents",
+      "description": "Generated server url"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
     }
   ],
   "tags": [
     {
-      "name": "Service connectivity",
-      "description": "Confirm gateway routing and identify the responding instance."
+      "name": "Damage Assessments",
+      "description": "Manage damage caused by forest fires"
+    },
+    {
+      "name": "Incident photos",
+      "description": "Photo evidence checked by analytics-service, duplicate photos, and reports of the same fire. Suggestions only: the officer verifies."
+    },
+    {
+      "name": "Incident integration",
+      "description": "Read-only contracts for other microservices."
+    },
+    {
+      "name": "Incident forest zones",
+      "description": "Forest-zone choices fetched from Biodiversity through OpenFeign."
+    },
+    {
+      "name": "Fire Incidents",
+      "description": "Manage reported forest fire incidents"
     }
   ],
   "paths": {
+    "/fire-incidents/{id}": {
+      "get": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Retrieve a fire incident by ID",
+        "description": "A REPORTER can only open their own reports (403).",
+        "operationId": "getIncidentById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireIncident"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Update a fire incident",
+        "description": "Officers; a REPORTER only their own report while it is REPORTED. A changed forestZoneId is validated with forest-biodiversity-service before saving; unchanged zones do not trigger a remote call.",
+        "operationId": "updateIncident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FireIncidentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "404": {
+            "description": "Incident or forest zone not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The forest service sent an unusable answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The forest zone is locked once the incident is verified",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireIncident"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your report, or an officer already verified it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The forest service is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Delete a fire incident",
+        "description": "OFFICER or ADMIN only.",
+        "operationId": "deleteIncident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The incident still has damage assessments",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/damage-assessments/{id}": {
+      "get": {
+        "tags": [
+          "Damage Assessments"
+        ],
+        "summary": "Retrieve a damage assessment by ID",
+        "description": "A REPORTER can only open the assessments of their own reports (403).",
+        "operationId": "getAssessmentById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DamageAssessment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Damage assessment not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Damage Assessments"
+        ],
+        "summary": "Update a damage assessment",
+        "description": "OFFICER or ADMIN only.",
+        "operationId": "updateAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DamageAssessmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Damage assessment or incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DamageAssessment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Damage Assessments"
+        ],
+        "summary": "Delete a damage assessment",
+        "description": "OFFICER or ADMIN only.",
+        "operationId": "deleteAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Damage assessment not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents": {
+      "get": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "List fire incidents",
+        "description": "Optionally filter by forestZoneId and status. A REPORTER only gets their own reports.",
+        "operationId": "getAllIncidents",
+        "parameters": [
+          {
+            "name": "forestZoneId",
+            "in": "query",
+            "description": "Only this forest zone",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 7
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only this status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "REPORTED",
+                "VERIFIED",
+                "CLOSED"
+              ]
+            },
+            "example": "REPORTED"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "forestZoneId or status is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FireIncident"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Report a new fire incident",
+        "description": "Any logged-in user. The reporter is recorded (reportedBy, reporterName). Validates forestZoneId with forest-biodiversity-service through OpenFeign/Eureka before saving. Unknown zone: 404; dependency unavailable: 503. New incidents start as REPORTED.",
+        "operationId": "createIncident",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FireIncidentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "502": {
+            "description": "The forest service sent an unusable answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Forest zone not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireIncident"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The forest service is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{incidentId}/photos": {
+      "get": {
+        "tags": [
+          "Incident photos"
+        ],
+        "summary": "List an incident's photos with their analysis and possible duplicates",
+        "description": "A REPORTER can only see the photos of their own reports (403).",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentPhotoResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Incident photos"
+        ],
+        "summary": "Upload a photo of the fire",
+        "description": "Field `image`: JPEG, PNG or WEBP, max 10 MB, at most 10 per incident. The photo is saved first, then sent to analytics-service. If Analytics is down or its model is not trained, the photo is still saved with analysis PENDING (retry with POST .../analysis). Errors: 400 not an image, 404 unknown incident, 409 CLOSED incident or photo limit, 413 too large.",
+        "operationId": "upload",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          },
+          {
+            "name": "capturedAt",
+            "in": "query",
+            "description": "When the photo was taken, ISO-8601, e.g. 2026-12-13T14:20:00Z",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "captureLatitude",
+            "in": "query",
+            "description": "Latitude where the photo was taken",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 36.7775
+          },
+          {
+            "name": "captureLongitude",
+            "in": "query",
+            "description": "Longitude where the photo was taken",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            },
+            "example": 8.688
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "LIVE_CAMERA or FILE",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LIVE_CAMERA",
+                "FILE"
+              ]
+            },
+            "example": "FILE"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "image"
+                ],
+                "type": "object",
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Not a JPEG, PNG or WEBP photo, or invalid capture data",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The incident is closed or already has 10 photos",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentPhotoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The photo is larger than 10 MB",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{incidentId}/photos/{photoId}/analysis": {
+      "post": {
+        "tags": [
+          "Incident photos"
+        ],
+        "summary": "Analyse the photo again",
+        "description": "For a PENDING photo after Analytics is back, or after a new model was trained.",
+        "operationId": "reanalyze",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "description": "Photo id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 10
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentPhotoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or photo not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/damage-assessments": {
+      "get": {
+        "tags": [
+          "Damage Assessments"
+        ],
+        "summary": "Retrieve all damage assessments",
+        "description": "A REPORTER only gets the assessments of their own reports.",
+        "operationId": "getAllAssessments",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DamageAssessment"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Damage Assessments"
+        ],
+        "summary": "Create a damage assessment",
+        "description": "OFFICER or ADMIN. The incident must exist. An incident can have several assessments.",
+        "operationId": "createAssessment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DamageAssessmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DamageAssessment"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{id}/status": {
+      "patch": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Update fire incident status",
+        "description": "OFFICER or ADMIN only.",
+        "operationId": "updateStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Status change not allowed: only REPORTED to VERIFIED to CLOSED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireIncident"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
     "/hello": {
       "get": {
         "tags": [
           "Service connectivity"
         ],
-        "summary": "Identify a running Fire Incidents instance",
-        "description": "Returns this instance's identity, actual listening port, and current UTC time. Repeated gateway requests may reach different instances. This endpoint does not return business records.",
+        "summary": "Check incident service connectivity",
+        "description": "Public. Shows that the service is running and which instance answered.",
         "operationId": "hello",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
-              "application/json": {
+              "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceIdentity"
                 }
               }
             }
+          }
+        },
+        "security": []
+      }
+    },
+    "/fire-incidents/{incidentId}/same-fire": {
+      "get": {
+        "tags": [
+          "Incident photos"
+        ],
+        "summary": "Find other reports of probably the same fire",
+        "description": "Compares incidents from the day before to the day after, using analytics-service. Close in place (maxDistanceKm, default 2) and time links reports. 503 if Analytics is down.",
+        "operationId": "sameFire",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          },
+          {
+            "name": "maxDistanceKm",
+            "in": "query",
+            "description": "Largest distance between the reports in km, up to 50",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "default": 2.0
+            },
+            "example": 2
+          }
+        ],
+        "responses": {
+          "502": {
+            "description": "Analytics sent an unusable answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "maxDistanceKm must be between 0 and 50",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SameFireResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Analytics is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{incidentId}/photos/{photoId}": {
+      "get": {
+        "tags": [
+          "Incident photos"
+        ],
+        "summary": "Read one photo's details, analysis and possible duplicates",
+        "description": "A REPORTER can only see the photos of their own reports (403).",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "description": "Photo id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 10
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentPhotoResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or photo not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{incidentId}/photos/{photoId}/file": {
+      "get": {
+        "tags": [
+          "Incident photos"
+        ],
+        "summary": "Download the photo itself (to display it)",
+        "description": "Returns the image: JPEG, PNG or WEBP.",
+        "operationId": "file",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          },
+          {
+            "name": "photoId",
+            "in": "path",
+            "description": "Photo id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 10
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident or photo not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{id}/history": {
+      "get": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "History of a fire incident",
+        "description": "Who reported, edited, verified or closed it, added photos or assessments, and when; oldest first. Same access as the incident itself: a REPORTER only for their own reports (403). Incidents reported before the history existed start with their first later change.",
+        "operationId": "getHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "A reporter can only open their own reports",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentEvent"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/{id}/fire-risk": {
+      "get": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Fire risk of the incident's forest zone",
+        "description": "OFFICER or ADMIN. Newest assessment from fire-risk-service (GET /risk-assessments/latest), judged against the fire date: AVAILABLE, STALE (assessed more than 3 days before the fire), NO_ASSESSMENT or UNAVAILABLE. Always 200: Fire Risk being down never blocks incident work.",
+        "operationId": "getFireRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireRiskContext"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/fire-incidents/fire-risk": {
+      "get": {
+        "tags": [
+          "Fire Incidents"
+        ],
+        "summary": "Current fire risk of several forest zones",
+        "description": "OFFICER or ADMIN. For the incident list: one entry per zone (at most 100), judged against today. Cached a few minutes per zone.",
+        "operationId": "getZoneRisks",
+        "parameters": [
+          {
+            "name": "forestZoneIds",
+            "in": "query",
+            "description": "Forest zone ids, separated by commas",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "example": "5,7"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "More than 100 forest zones",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or admin can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FireRiskContext"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/api/incidents": {
+      "get": {
+        "tags": [
+          "Incident integration"
+        ],
+        "summary": "List incident summaries",
+        "description": "Optional forestZoneId and status filters; no remote lookups.",
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "forestZoneId",
+            "in": "query",
+            "description": "Only this forest zone",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 7
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only this status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "REPORTED",
+                "VERIFIED",
+                "CLOSED"
+              ]
+            },
+            "example": "REPORTED"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "forestZoneId or status is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentSummary"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer, an admin or Recovery can use this API",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/api/incidents/{incidentId}": {
+      "get": {
+        "tags": [
+          "Incident integration"
+        ],
+        "summary": "Read incident identity, status and forest zone",
+        "description": "Does not call another service.",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer, an admin or Recovery can use this API",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/api/incidents/{incidentId}/damage-assessments": {
+      "get": {
+        "tags": [
+          "Incident integration"
+        ],
+        "summary": "Read an incident's damage assessments",
+        "description": "Does not call another service.",
+        "operationId": "assessments",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DamageAssessmentSummary"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer, an admin or Recovery can use this API",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/api/incidents/{incidentId}/context": {
+      "get": {
+        "tags": [
+          "Incident integration"
+        ],
+        "summary": "Read incident context for Recovery",
+        "description": "Includes the current forest-zone name from Biodiversity and the fire date/coordinates from Incident. Calls Biodiversity; may return 404, 502 or 503. The basic summary endpoint remains local.",
+        "operationId": "context",
+        "parameters": [
+          {
+            "name": "incidentId",
+            "in": "path",
+            "description": "Incident id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 25
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Incident or forest zone not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The forest service sent an unusable answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentContext"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer, an admin or Recovery can use this API",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The forest service is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/api/forest-zones": {
+      "get": {
+        "tags": [
+          "Incident forest zones"
+        ],
+        "summary": "List named forest zones for reporting",
+        "description": "Live Biodiversity data, sorted by name. Empty zones: []; unavailable provider: 503. No local forest catalogue is created.",
+        "operationId": "list_2",
+        "responses": {
+          "502": {
+            "description": "The forest service sent an unusable answer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForestZoneResponse"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The forest service is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
           }
         }
       }
@@ -43,37 +1812,775 @@
   },
   "components": {
     "schemas": {
+      "FireIncidentRequest": {
+        "required": [
+          "fireDate",
+          "forestZoneId",
+          "latitude",
+          "longitude"
+        ],
+        "type": "object",
+        "properties": {
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 7
+          },
+          "fireDate": {
+            "type": "string",
+            "description": "Day of the fire, not in the future",
+            "format": "date",
+            "example": "2026-12-28"
+          },
+          "latitude": {
+            "maximum": 37.6,
+            "exclusiveMaximum": false,
+            "minimum": 30.2,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "description": "Latitude, in Tunisia: 30.2 to 37.6",
+            "format": "double",
+            "example": 36.7775
+          },
+          "longitude": {
+            "maximum": 11.6,
+            "exclusiveMaximum": false,
+            "minimum": 7.5,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "description": "Longitude, in Tunisia: 7.5 to 11.6",
+            "format": "double",
+            "example": 8.688
+          }
+        },
+        "description": "Fire to report"
+      },
+      "FireIncident": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 7
+          },
+          "fireDate": {
+            "type": "string",
+            "description": "Day of the fire, not in the future",
+            "format": "date",
+            "example": "2026-12-28"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Latitude, in Tunisia: 30.2 to 37.6",
+            "format": "double",
+            "example": 36.7775
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Longitude, in Tunisia: 7.5 to 11.6",
+            "format": "double",
+            "example": 8.688
+          },
+          "status": {
+            "type": "string",
+            "description": "REPORTED, then VERIFIED, then CLOSED",
+            "example": "REPORTED",
+            "enum": [
+              "REPORTED",
+              "VERIFIED",
+              "CLOSED"
+            ]
+          },
+          "reportedBy": {
+            "type": "string",
+            "description": "Keycloak id of the reporter"
+          },
+          "reporterName": {
+            "type": "string",
+            "description": "Name of the reporter",
+            "example": "Lou"
+          }
+        },
+        "description": "A fire incident"
+      },
+      "DamageAssessmentRequest": {
+        "required": [
+          "burnedAreaHa",
+          "incidentId",
+          "severity"
+        ],
+        "type": "object",
+        "properties": {
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "burnedAreaHa": {
+            "type": "number",
+            "description": "Burned area in hectares, 0 or more",
+            "format": "double",
+            "example": 12.5
+          },
+          "severity": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string",
+            "description": "How serious the damage is, in your own words",
+            "example": "High"
+          },
+          "notes": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": "string",
+            "description": "Optional notes",
+            "example": "Pine trees burned on the north side"
+          }
+        },
+        "description": "Damage to save"
+      },
+      "DamageAssessment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Assessment id",
+            "format": "int64",
+            "example": 1
+          },
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "burnedAreaHa": {
+            "type": "number",
+            "description": "Burned area in hectares, 0 or more",
+            "format": "double",
+            "example": 12.5
+          },
+          "severity": {
+            "type": "string",
+            "description": "How serious the damage is, in your own words",
+            "example": "High"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional notes",
+            "example": "Pine trees burned on the north side"
+          }
+        },
+        "description": "A damage assessment"
+      },
+      "Analysis": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "PENDING, DONE or FAILED",
+            "example": "DONE",
+            "enum": [
+              "PENDING",
+              "DONE",
+              "FAILED"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "FIRE or NO_FIRE (SMOKE if the model has it); null until analysed"
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Model confidence 0-1 about the image content, not proof of the incident",
+            "format": "double"
+          },
+          "modelVersion": {
+            "type": "string",
+            "description": "Model that analysed the photo",
+            "example": "fire-resnet18-v1"
+          },
+          "analyzedAt": {
+            "type": "string",
+            "description": "When the photo was analysed",
+            "format": "date-time",
+            "example": "2026-12-28T14:21:00Z"
+          },
+          "review": {
+            "type": "string",
+            "description": "Hint for the officer: FIRE_LIKELY, NEEDS_REVIEW, PENDING or FAILED. The officer always decides; nothing is verified automatically."
+          },
+          "error": {
+            "type": "string",
+            "description": "Why the analysis is pending or failed"
+          }
+        },
+        "description": "Result of the photo analysis"
+      },
+      "Camera": {
+        "type": "object",
+        "properties": {
+          "takenAt": {
+            "type": "string",
+            "description": "Camera clock time written in the file"
+          },
+          "make": {
+            "type": "string",
+            "description": "Camera brand",
+            "example": "Samsung"
+          },
+          "model": {
+            "type": "string",
+            "description": "Camera model",
+            "example": "Galaxy A54"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Location written in the file",
+            "format": "double",
+            "example": 36.7775
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Location written in the file",
+            "format": "double",
+            "example": 8.688
+          },
+          "hasCameraData": {
+            "type": "boolean",
+            "description": "False is typical of internet images, screenshots and edited photos"
+          }
+        },
+        "description": "Camera data found inside the file (EXIF), null until Analytics has read it"
+      },
+      "DuplicateMatch": {
+        "type": "object",
+        "properties": {
+          "photoId": {
+            "type": "integer",
+            "description": "Id of the other photo",
+            "format": "int64",
+            "example": 10
+          },
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "match": {
+            "type": "string",
+            "description": "SAME_FILE (identical bytes) or SAME_PICTURE (same look, different file)"
+          },
+          "distance": {
+            "type": "integer",
+            "description": "Fingerprint difference in bits: 0 identical, 10 or less = same picture",
+            "format": "int32"
+          }
+        },
+        "description": "Other photos that are the same file or the same picture (re-saved, resized...)"
+      },
+      "IncidentPhotoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Photo id",
+            "format": "int64",
+            "example": 10
+          },
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "originalName": {
+            "type": "string",
+            "description": "Name of the uploaded file",
+            "example": "fire.jpg"
+          },
+          "contentType": {
+            "type": "string",
+            "description": "Image type",
+            "example": "image/jpeg"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "description": "File size in bytes",
+            "format": "int64",
+            "example": 148022
+          },
+          "uploadedAt": {
+            "type": "string",
+            "description": "When the server received the photo",
+            "format": "date-time"
+          },
+          "capturedAt": {
+            "type": "string",
+            "description": "When the app says the photo was taken, if it sent it",
+            "format": "date-time"
+          },
+          "captureLatitude": {
+            "type": "number",
+            "description": "Where the photo was taken, if the app sent it",
+            "format": "double",
+            "example": 36.7775
+          },
+          "captureLongitude": {
+            "type": "number",
+            "description": "Where the photo was taken, if the app sent it",
+            "format": "double",
+            "example": 8.688
+          },
+          "source": {
+            "type": "string",
+            "description": "LIVE_CAMERA (in-browser webcam) or FILE (phone camera or picked file)",
+            "enum": [
+              "LIVE_CAMERA",
+              "FILE"
+            ]
+          },
+          "analysis": {
+            "$ref": "#/components/schemas/Analysis"
+          },
+          "camera": {
+            "$ref": "#/components/schemas/Camera"
+          },
+          "possibleDuplicates": {
+            "type": "array",
+            "description": "Other photos that are the same file or the same picture (re-saved, resized...)",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateMatch"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Reasons to doubt that the photo was taken at this fire. Hints for the officer, not proof.",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            }
+          }
+        },
+        "description": "Photo with its analysis"
+      },
+      "Warning": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "NO_CAPTURE_TIME, TAKEN_LONG_BEFORE_UPLOAD, NO_CAPTURE_LOCATION, TAKEN_FAR_FROM_INCIDENT, NO_CAMERA_DATA, CAMERA_DATE_DIFFERS, CAMERA_GPS_FAR, SAME_PHOTO_ELSEWHERE"
+          },
+          "message": {
+            "type": "string",
+            "description": "Explanation for the officer"
+          }
+        },
+        "description": "Reasons to doubt that the photo was taken at this fire. Hints for the officer, not proof."
+      },
+      "IncidentStatusRequest": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "The next status: VERIFIED, then CLOSED",
+            "example": "VERIFIED",
+            "enum": [
+              "REPORTED",
+              "VERIFIED",
+              "CLOSED"
+            ]
+          }
+        },
+        "description": "New status"
+      },
       "ServiceIdentity": {
         "type": "object",
         "properties": {
           "service": {
             "type": "string",
+            "description": "Service name",
             "example": "incident-service"
           },
           "status": {
             "type": "string",
-            "example": "UP",
-            "enum": [
-              "UP"
-            ]
+            "description": "UP when it is running",
+            "example": "UP"
           },
           "message": {
             "type": "string",
-            "example": "Hello from incident-service"
+            "description": "Short message"
           },
           "port": {
             "type": "integer",
-            "description": "Actual instance port; changes when scaling locally.",
+            "description": "Port of the instance",
             "format": "int32",
             "example": 8083
           },
           "timestamp": {
             "type": "string",
-            "description": "Response creation time in UTC",
+            "description": "Time of the answer, in UTC",
             "format": "date-time"
           }
+        }
+      },
+      "IncidentSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "status": {
+            "type": "string",
+            "description": "REPORTED, then VERIFIED, then CLOSED",
+            "example": "REPORTED",
+            "enum": [
+              "REPORTED",
+              "VERIFIED",
+              "CLOSED"
+            ]
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 7
+          },
+          "fireDate": {
+            "type": "string",
+            "description": "Day of the fire, not in the future",
+            "format": "date",
+            "example": "2026-12-28"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Latitude, in Tunisia: 30.2 to 37.6",
+            "format": "double",
+            "example": 36.7775
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Longitude, in Tunisia: 7.5 to 11.6",
+            "format": "double",
+            "example": 8.688
+          }
         },
-        "description": "Identity of the instance that answered the request."
+        "description": "Short version of an incident"
+      },
+      "SameFireResponse": {
+        "type": "object",
+        "properties": {
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "possibleSameFire": {
+            "type": "array",
+            "description": "Other incidents that probably describe the same fire; the officer decides",
+            "items": {
+              "$ref": "#/components/schemas/IncidentSummary"
+            }
+          },
+          "maxSpreadKm": {
+            "type": "number",
+            "description": "Largest distance between two reports of the group, in km",
+            "format": "double"
+          },
+          "reportsCompared": {
+            "type": "integer",
+            "description": "Incidents from the day before to the day after that were compared",
+            "format": "int32"
+          },
+          "maxDistanceKm": {
+            "type": "number",
+            "description": "Largest distance used for the comparison, in km",
+            "format": "double",
+            "example": 2
+          }
+        },
+        "description": "Reports that are probably the same fire"
+      },
+      "IncidentEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Event id",
+            "format": "int64",
+            "example": 1
+          },
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "type": {
+            "type": "string",
+            "description": "What happened",
+            "example": "VERIFIED",
+            "enum": [
+              "REPORTED",
+              "FIRE_RISK_AT_REPORT",
+              "EDITED",
+              "VERIFIED",
+              "CLOSED",
+              "PHOTO_ADDED",
+              "PHOTO_REANALYZED",
+              "ASSESSMENT_ADDED",
+              "ASSESSMENT_EDITED",
+              "ASSESSMENT_DELETED"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "When it happened, in UTC",
+            "format": "date-time",
+            "example": "2026-12-28T14:20:00Z"
+          },
+          "actorId": {
+            "type": "string",
+            "description": "Keycloak id of the person"
+          },
+          "actorName": {
+            "type": "string",
+            "description": "Name of the person",
+            "example": "Lily"
+          },
+          "actorRole": {
+            "type": "string",
+            "description": "Role of the person",
+            "example": "OFFICER"
+          },
+          "details": {
+            "type": "string",
+            "description": "More information, if any"
+          }
+        },
+        "description": "A step in the history of an incident"
+      },
+      "FireRiskContext": {
+        "type": "object",
+        "properties": {
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 7
+          },
+          "status": {
+            "type": "string",
+            "description": "AVAILABLE, STALE (more than 3 days before the fire), NO_ASSESSMENT or UNAVAILABLE",
+            "example": "AVAILABLE",
+            "enum": [
+              "AVAILABLE",
+              "STALE",
+              "NO_ASSESSMENT",
+              "UNAVAILABLE"
+            ]
+          },
+          "riskLevel": {
+            "type": "string",
+            "description": "LOW, MODERATE, HIGH or VERY_HIGH",
+            "example": "HIGH"
+          },
+          "riskScore": {
+            "type": "integer",
+            "description": "Risk from 0 to 100",
+            "format": "int32",
+            "example": 72
+          },
+          "assessedAt": {
+            "type": "string",
+            "description": "When Fire Risk assessed the zone",
+            "format": "date-time",
+            "example": "2026-12-28T12:00:00Z"
+          },
+          "assessmentId": {
+            "type": "integer",
+            "description": "Assessment id in Fire Risk",
+            "format": "int64",
+            "example": 2
+          },
+          "message": {
+            "type": "string",
+            "description": "Explanation for the officer"
+          }
+        },
+        "description": "Fire risk of a forest zone"
+      },
+      "DamageAssessmentSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Assessment id",
+            "format": "int64",
+            "example": 1
+          },
+          "incidentId": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "burnedAreaHa": {
+            "type": "number",
+            "description": "Burned area in hectares, 0 or more",
+            "format": "double",
+            "example": 12.5
+          },
+          "severity": {
+            "type": "string",
+            "description": "How serious the damage is, in your own words",
+            "example": "High"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional notes",
+            "example": "Pine trees burned on the north side"
+          }
+        },
+        "description": "Damage of an incident"
+      },
+      "IncidentContext": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Incident id",
+            "format": "int64",
+            "example": 25
+          },
+          "status": {
+            "type": "string",
+            "description": "REPORTED, then VERIFIED, then CLOSED",
+            "example": "REPORTED",
+            "enum": [
+              "REPORTED",
+              "VERIFIED",
+              "CLOSED"
+            ]
+          },
+          "forestZoneId": {
+            "type": "integer",
+            "description": "Forest zone id, from Forest & Biodiversity",
+            "format": "int64",
+            "example": 7
+          },
+          "forestZoneName": {
+            "type": "string",
+            "description": "Current name of the zone",
+            "example": "Ain Draham forest"
+          },
+          "fireDate": {
+            "type": "string",
+            "description": "Day of the fire, not in the future",
+            "format": "date",
+            "example": "2026-12-28"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Latitude, in Tunisia: 30.2 to 37.6",
+            "format": "double",
+            "example": 36.7775
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Longitude, in Tunisia: 7.5 to 11.6",
+            "format": "double",
+            "example": 8.688
+          }
+        },
+        "description": "Incident with the name of its forest zone"
+      },
+      "ForestZoneResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Forest zone id",
+            "format": "int64",
+            "example": 7
+          },
+          "name": {
+            "type": "string",
+            "description": "Zone name",
+            "example": "Ain Draham forest"
+          },
+          "governorate": {
+            "type": "string",
+            "description": "Governorate",
+            "example": "Jendouba"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Latitude of the zone",
+            "format": "double",
+            "example": 36.7775
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Longitude of the zone",
+            "format": "double",
+            "example": 8.688
+          }
+        },
+        "description": "Forest zone, from Forest & Biodiversity"
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "description": "Keycloak access token of a signed-in user. Paste the token only, without the word Bearer.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }

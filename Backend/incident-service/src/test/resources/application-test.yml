@@ -9,5 +9,4 @@ eureka:
     enabled: false
 reverde:
   events:
-    # Tests never reach a real RabbitMQ; IncidentEventsTest turns events on with a mocked RabbitTemplate.
     enabled: false

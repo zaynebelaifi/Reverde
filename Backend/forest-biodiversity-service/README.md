@@ -13,7 +13,7 @@ Purpose: manage forest zones, the species catalog, zone-species links, and biodi
 
 - Owner: Omar
 - Default port: 8081 (local stack with offset 10000: 18081)
-- Database: PostGIS `forest_db` on host port 5433; Flyway owns the production schema
+- Database: PostGIS `forest_db` on host port 5434 (`FOREST_DB_PORT`); Flyway owns the production schema
 - Demo run without Docker: `./mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo` (H2, visibly labelled DEMO data)
 - Run from `Backend`: `./run-all.bat -InstallPython`
 - Direct Swagger UI: http://localhost:8081/swagger-ui.html
@@ -44,7 +44,7 @@ Eureka's `lb://FOREST-BIODIVERSITY-SERVICE` route. Service-local paths are:
 | POST | `/api/biodiversity-observations` | Record an observation; returns 201 and `Location` |
 | POST | `/api/biodiversity-observations/{id}/review` | OFFICER/ADMIN approve or deny a reporter observation |
 | GET | `/api/v1/forest/admin/jobs` | List cron schedules, enabled state, and latest ingestion runs |
-| POST | `/api/v1/forest/admin/jobs/{job}/run` | ADMIN manual run; scheduled jobs remain controlled by environment configuration |
+| POST | `/api/v1/forest/admin/jobs/{job}/run` | OFFICER/ADMIN manual run; scheduled jobs remain controlled by environment configuration |
 
 For example, `GET http://localhost:18080/forests/api/forest-zones` is routed through Eureka and the gateway load balancer.
 Errors use RFC 7807 problem responses. A zone or species referenced by an observation must exist.
@@ -64,7 +64,9 @@ The service has scheduled adapters for boundaries, GBIF occurrences, forests/pro
 land cover, tree-cover loss, fire hotspots, and H3 aggregation. Their cron expressions use
 the `Africa/Tunis` zone and can be overridden by `FOREST_JOB_*` variables.
 
-The GBIF occurrence adapter is the implemented real-data source. An ADMIN can trigger it from
+GBIF, OpenStreetMap Overpass, ESA WorldCover and Hansen tree-loss adapters are implemented.
+See [raster setup, source attribution and sampling limits](ingestion/README.md).
+An OFFICER or ADMIN can trigger GBIF from
 the Forest workspace or with `POST /api/v1/forest/admin/jobs/species-occurrences-sync/run`.
 Manual runs intentionally bypass the schedule-enable flag, so an administrator can verify
 the adapter without changing the server environment. The GBIF cron is enabled by default;
@@ -87,9 +89,10 @@ The map endpoint is `GET /api/v1/forest/map/fire-hotspots?days=2`.
 The frontend shows a pulsing red marker, an alert banner, and a detail card.
 The UI labels these records as satellite detections, not confirmed incidents.
 
-The current local environment does not contain `FIRMS_MAP_KEY`; the job therefore
-returns `SKIPPED` and the map shows an unavailable feed instead of fabricated fire data.
+When `FIRMS_MAP_KEY` is absent, the job records a configuration message. Real detections
+and synthetic test alerts are counted separately; tests are hidden by default.
 
-For the combined local project, initialize the shared server using
-`Backend/scripts/Initialize-Databases.ps1` from the repository root. This service selects its
-own database on port 5432. Its standalone Compose instructions are an optional alternative.
+Forest uses its dedicated PostGIS container. From the repository root, run
+`docker compose -f Backend/docker-compose.yml up -d --wait forest-db`.
+The default host port is 5434; ordinary PostgreSQL on 5432 cannot replace PostGIS.
+`FOREST_DB_URL` may select another existing PostGIS database.

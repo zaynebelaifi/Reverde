@@ -191,6 +191,16 @@ class GatewayRoutingTest {
             .jsonPath("$.userId").isEqualTo(USER).jsonPath("$.userRole").isEqualTo("REPORTER");
     }
 
+    @Test void analyticsRoutesNeedALoginButTheirStatusAndDocsDoNot() {
+        client.get().uri("/analytics/model-info").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/analytics/predict/fire-image").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/analytics/model-info").header("Authorization", "Bearer " + token("Sami", "REPORTER"))
+            .exchange().expectStatus().isOk();
+        for (String open : List.of("/analytics/hello", "/analytics/health", "/analytics/openapi.json")) {
+            client.get().uri(open).exchange().expectStatus().isOk();
+        }
+    }
+
     @Test void clientsCannotSendTheirOwnUserHeaders() {
         String reporter = token("Sami", "REPORTER");
         client.get().uri("/incidents/fire-incidents").header("Authorization", "Bearer " + reporter)
@@ -216,10 +226,38 @@ class GatewayRoutingTest {
         client.post().uri("/forests/api/forest-zones").header("Authorization", "Bearer " + officer)
             .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("OFFICER");
 
-        client.post().uri("/forests/api/v1/forest/admin/jobs").header("Authorization", "Bearer " + officer)
-            .bodyValue("{}").exchange().expectStatus().isForbidden();
+        for (String write : List.of("/forests/api/species", "/forests/api/biodiversity-observations/1/review",
+                "/forests/api/v1/forest/admin/jobs/hex-aggregation/run")) {
+            client.post().uri(write).bodyValue("{}").exchange().expectStatus().isUnauthorized();
+            client.post().uri(write).header("Authorization", "Bearer " + reporter).bodyValue("{}").exchange()
+                .expectStatus().isForbidden();
+            client.post().uri(write).header("Authorization", "Bearer " + officer).bodyValue("{}").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("OFFICER");
+        }
         client.post().uri("/forests/api/v1/forest/admin/jobs").header("Authorization", "Bearer " + token("Admin", "ADMIN"))
             .bodyValue("{}").exchange().expectStatus().isOk().expectBody().jsonPath("$.userRole").isEqualTo("ADMIN");
+    }
+
+    @Test void forestGuestsOnlyReadTheMapAndSignedInReadsKeepTheirUser() {
+        for (String map : List.of("/forests/api/v1/forest/map/hexes", "/forests/api/v1/forest/meta/layers",
+                "/forests/api/forest-zones", "/forests/api/forest-zones/1", "/forests/hello", "/forests/v3/api-docs")) {
+            client.get().uri(map).exchange().expectStatus().isOk();
+        }
+        String reporter = token("Reporter", "REPORTER");
+        String officer = token("Officer", "OFFICER");
+        for (String read : List.of("/forests/api/biodiversity-observations", "/forests/api/species",
+                "/forests/api/species/1", "/forests/api/forest-zones/1/species")) {
+            client.get().uri(read).exchange().expectStatus().isUnauthorized();
+            client.get().uri(read).header("Authorization", "Bearer " + reporter).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.userRole").isEqualTo("REPORTER");
+        }
+        for (String read : List.of("/forests/api/v1/forest/admin/jobs", "/forests/api/forest-zones/1/incidents")) {
+            client.get().uri(read).exchange().expectStatus().isUnauthorized();
+            client.get().uri(read).header("Authorization", "Bearer " + reporter).exchange().expectStatus().isForbidden();
+            for (String token : List.of(officer, token("Admin", "ADMIN"))) {
+                client.get().uri(read).header("Authorization", "Bearer " + token).exchange().expectStatus().isOk();
+            }
+        }
     }
 
     @Test void keycloakBeingDownIsA503NotALoginError() {

@@ -1,0 +1,245 @@
+name: backend
+
+include:
+  - path:
+      - Backend/docker-compose.yml
+      - Backend/docker/infrastructure.override.yml
+
+x-service: &service
+  restart: on-failure
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+x-common: &common
+  EUREKA_URL: http://eureka-server:8761/eureka/
+  RABBITMQ_HOST: rabbitmq
+  SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
+  SECURITY_TOKEN_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/token
+  JAVA_TOOL_OPTIONS: -Xmx256m
+
+services:
+  db-setup:
+    image: postgres:16-alpine
+    entrypoint: ["sh", "/setup-databases.sh"]
+    environment:
+      PGHOST: resource-db
+      PGUSER: reverde
+      PGPASSWORD: reverde
+    volumes:
+      - ./Backend/docker/setup-databases.sh:/setup-databases.sh:ro
+      - ./Backend/.runtime/incident-postgres:/runtime
+      - incident-secrets:/secrets
+    depends_on:
+      resource-db:
+        condition: service_healthy
+
+  keycloak-setup:
+    image: node:22-alpine
+    command: ["node", "/backend/scripts/Configure-RecoverySecurity.cjs", "--apply"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8180
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./Backend/scripts:/backend/scripts:ro
+      - ./Backend/recovery-service:/backend/recovery-service
+      - ./Backend/resource-service:/backend/resource-service
+      - ./Backend/volunteer-service:/backend/volunteer-service
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  eureka-server:
+    <<: *service
+    build: ./Backend/eureka-server
+    image: reverde/eureka-server
+    ports:
+      - "8761:8761"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
+
+  api-gateway:
+    <<: *service
+    build: ./Backend/api-gateway
+    image: reverde/api-gateway
+    environment:
+      <<: *common
+      SERVICE_HOST: api-gateway
+      KEYCLOAK_URL: http://keycloak:8180
+    ports:
+      - "18080:18080"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:18080/actuator/health"]
+
+  forest-biodiversity-service:
+    <<: *service
+    build: ./Backend/forest-biodiversity-service
+    image: reverde/forest-biodiversity-service
+    environment:
+      <<: *common
+      SERVICE_HOST: forest-biodiversity-service
+      FOREST_DB_URL: jdbc:postgresql://forest-db:5432/${FOREST_DB_NAME:-forest_db}
+      FOREST_DB_USER: ${FOREST_DB_USER:-reverde}
+      FOREST_DB_PASSWORD: ${FOREST_DB_PASSWORD:-reverde}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      forest-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/hello"]
+
+  fire-risk-service:
+    <<: *service
+    build: ./Backend/fire-risk-service
+    image: reverde/fire-risk-service
+    environment:
+      <<: *common
+      SERVICE_HOST: fire-risk-service
+      DB_URL: jdbc:postgresql://resource-db:5432/fire_risk_db
+      DB_USERNAME: fire_risk
+      DB_PASSWORD: fire_risk_dev
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8082/hello"]
+
+  incident-service:
+    <<: *service
+    build: ./Backend/incident-service
+    image: reverde/incident-service
+    environment:
+      <<: *common
+      SERVICE_HOST: incident-service
+      REVERDE_SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
+      INCIDENT_DB_URL: jdbc:postgresql://resource-db:5432/incident_db
+      INCIDENT_DB_USER: incident_app
+      SPRING_CONFIG_IMPORT: configtree:/run/reverde/
+      INCIDENT_PHOTOS_DIR: /photos
+    volumes:
+      - incident-secrets:/run/reverde:ro
+      - ${INCIDENT_PHOTOS_HOST_DIR:-${USERPROFILE:-${HOME}}/.reverde/incident-photos}:/photos
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/hello"]
+
+  recovery-service:
+    <<: *service
+    build: ./Backend/recovery-service
+    image: reverde/recovery-service
+    environment:
+      <<: *common
+      SERVICE_HOST: recovery-service
+      RECOVERY_DB_URL: jdbc:postgresql://resource-db:5432/recovery_db
+      RECOVERY_DB_USERNAME: recovery_app
+      RECOVERY_DB_PASSWORD: recovery
+      SPRING_CONFIG_IMPORT: file:/config/.env[.properties]
+    volumes:
+      - ./Backend/recovery-service:/config:ro
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+      keycloak-setup:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/hello"]
+
+  volunteer-service:
+    <<: *service
+    build:
+      context: ./Backend/volunteer-service
+      dockerfile: ../docker/volunteer-service.Dockerfile
+    image: reverde/volunteer-service
+    environment:
+      <<: *common
+      SERVICE_HOST: volunteer-service
+      VOLUNTEER_DB_URL: jdbc:postgresql://resource-db:5432/volunteer_db
+      SPRING_CONFIG_IMPORT: file:/config/.env[.properties]
+    volumes:
+      - ./Backend/volunteer-service:/config:ro
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+      keycloak-setup:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/hello"]
+
+  resource-service:
+    <<: *service
+    build:
+      context: ./Backend/resource-service
+      dockerfile: ../docker/resource-service.Dockerfile
+    image: reverde/resource-service
+    environment:
+      <<: *common
+      SERVICE_HOST: resource-service
+      RESOURCE_DB_URL: jdbc:postgresql://resource-db:5432/resource_db
+      SPRING_CONFIG_IMPORT: file:/config/.env[.properties]
+    volumes:
+      - ./Backend/resource-service:/config:ro
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      db-setup:
+        condition: service_completed_successfully
+      keycloak-setup:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "curl", "-fsS", "http://localhost:8086/hello"]
+
+  analytics-service:
+    <<: *service
+    build: ./Backend/analytics-service
+    image: reverde/analytics-service
+    environment:
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      SERVICE_HOST: analytics-service
+      SERVER_PORT: 8090
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/hello', timeout=4)"]
+
+volumes:
+  incident-secrets:

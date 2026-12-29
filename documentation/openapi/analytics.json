@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Reverde | Analytics",
-    "description": "Polyglot analytics service. Currently exposes connectivity and process health only. Business analytics and persistence are planned. Use gateway Swagger for unified access.",
+    "description": "Polyglot analytics service. Classifies incident photos with a CNN trained by the team and predicts fire risk for Fire Risk; no external API is called. Use gateway Swagger for unified access.",
     "version": "1.0.0"
   },
   "paths": {
@@ -25,7 +25,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/health": {
@@ -46,12 +47,776 @@
               }
             }
           }
+        },
+        "security": []
+      }
+    },
+    "/predict/fire-image": {
+      "post": {
+        "tags": [
+          "Fire photo analysis"
+        ],
+        "summary": "Classify an incident photo as fire or no fire",
+        "description": "multipart/form-data with one file field named `image` (JPEG, PNG or WEBP, max 10 MB). Errors: 400 unreadable or unsupported image, 413 too large, 503 model not loaded. The photo is not stored. Incident-service keeps the photo and decides what the result means.",
+        "operationId": "predict_fire_image_predict_fire_image_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_predict_fire_image_predict_fire_image_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireImageAnalysis"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unreadable or unsupported image"
+          },
+          "413": {
+            "description": "Image too large"
+          },
+          "503": {
+            "description": "Model not loaded"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/model-info": {
+      "get": {
+        "tags": [
+          "Fire photo analysis"
+        ],
+        "summary": "Show which fire model is loaded and its test results",
+        "operationId": "model_info_model_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/photos/fingerprint": {
+      "post": {
+        "tags": [
+          "Incident photo checks"
+        ],
+        "summary": "Fingerprint a photo to detect near-duplicates",
+        "description": "multipart/form-data, file field `image`. Returns a perceptual hash: re-saved, resized or slightly edited copies of the same photo get nearly the same fingerprint. Works for any photo, including damage photos without flames, and needs no trained model. Errors: 400 unreadable image, 413 too large.",
+        "operationId": "photo_fingerprint_photos_fingerprint_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_photo_fingerprint_photos_fingerprint_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoFingerprint"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/photos/compare": {
+      "post": {
+        "tags": [
+          "Incident photo checks"
+        ],
+        "summary": "Compare two photo fingerprints",
+        "description": "Distance up to 10 bits means the same photo (possibly re-saved or resized). Incident can also compute this itself: Long.bitCount(a ^ b).",
+        "operationId": "compare_fingerprints_photos_compare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FingerprintPair"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FingerprintComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/incidents/group": {
+      "post": {
+        "tags": [
+          "Incident photo checks"
+        ],
+        "summary": "Group reports that probably describe the same fire",
+        "description": "Reports are linked when they are within maxDistanceKm and maxHoursApart of each other; linked reports form one group (so a spreading fire stays one group). With dates only, reports on the same or neighbouring day can be linked. The officer decides whether to merge: this only suggests. Errors: 400 duplicate ids, 422 invalid coordinates or settings.",
+        "operationId": "group_incidents_incidents_group_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupingResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
+        }
+      }
+    },
+    "/predict/fire-risk": {
+      "post": {
+        "tags": [
+          "Fire-risk prediction"
+        ],
+        "summary": "Predict the fire risk of a forest zone from its weather",
+        "description": "Returns a 0-100 score. Fire Risk stores the assessment; Analytics stores nothing.",
+        "operationId": "predict_fire_risk_predict_fire_risk_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FireRiskFeatures"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FireRiskPrediction"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired"
+          }
         }
       }
     }
   },
   "components": {
     "schemas": {
+      "Body_photo_fingerprint_photos_fingerprint_post": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "title": "Body_photo_fingerprint_photos_fingerprint_post"
+      },
+      "Body_predict_fire_image_predict_fire_image_post": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Image"
+          }
+        },
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "title": "Body_predict_fire_image_predict_fire_image_post"
+      },
+      "CameraData": {
+        "properties": {
+          "takenAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Takenat",
+            "description": "When the camera says the photo was taken (camera clock, local time unless an offset is given)",
+            "examples": [
+              "2026-12-13T14:20:05"
+            ]
+          },
+          "cameraMake": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cameramake",
+            "examples": [
+              "samsung"
+            ]
+          },
+          "cameraModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cameramodel",
+            "examples": [
+              "SM-A546B"
+            ]
+          },
+          "software": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Software",
+            "description": "Editing software, if the file was edited",
+            "examples": [
+              "GIMP 2.10"
+            ]
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "hasCameraData": {
+            "type": "boolean",
+            "title": "Hascameradata",
+            "description": "False is typical of internet images and screenshots",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "CameraData",
+        "description": "What the camera wrote inside the file (EXIF). Hints only: it can be missing, removed or faked."
+      },
+      "FingerprintComparison": {
+        "properties": {
+          "distance": {
+            "type": "integer",
+            "title": "Distance",
+            "description": "Differing bits: 0 identical look, 64 opposite",
+            "examples": [
+              1
+            ]
+          },
+          "samePhoto": {
+            "type": "boolean",
+            "title": "Samephoto",
+            "description": "True when distance <= 10"
+          }
+        },
+        "type": "object",
+        "required": [
+          "distance",
+          "samePhoto"
+        ],
+        "title": "FingerprintComparison"
+      },
+      "FingerprintPair": {
+        "properties": {
+          "first": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{16}$",
+            "title": "First",
+            "examples": [
+              "c3a1e0f07c3c1e0f"
+            ]
+          },
+          "second": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{16}$",
+            "title": "Second",
+            "examples": [
+              "c3a1e0f07c3c1e1f"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "first",
+          "second"
+        ],
+        "title": "FingerprintPair"
+      },
+      "FireGroup": {
+        "properties": {
+          "groupId": {
+            "type": "integer",
+            "title": "Groupid",
+            "description": "1 = largest group"
+          },
+          "incidentIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Incidentids"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "likelySameFire": {
+            "type": "boolean",
+            "title": "Likelysamefire",
+            "description": "True when two or more reports were grouped"
+          },
+          "center": {
+            "$ref": "#/components/schemas/Point",
+            "description": "Average position of the reports"
+          },
+          "maxSpreadKm": {
+            "type": "number",
+            "title": "Maxspreadkm",
+            "description": "Largest distance between two reports of the group"
+          },
+          "firstSeen": {
+            "type": "string",
+            "title": "Firstseen"
+          },
+          "lastSeen": {
+            "type": "string",
+            "title": "Lastseen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groupId",
+          "incidentIds",
+          "size",
+          "likelySameFire",
+          "center",
+          "maxSpreadKm",
+          "firstSeen",
+          "lastSeen"
+        ],
+        "title": "FireGroup"
+      },
+      "FireImageAnalysis": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Predicted class: FIRE or NO_FIRE (SMOKE if the model was trained with it)",
+            "examples": [
+              "FIRE"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence",
+            "description": "Probability of the predicted label, 0 to 1. It describes the image content only, not whether the incident is genuine.",
+            "examples": [
+              0.93
+            ]
+          },
+          "probabilities": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Probabilities",
+            "description": "Probability of every class",
+            "examples": [
+              {
+                "FIRE": 0.93,
+                "NO_FIRE": 0.07
+              }
+            ]
+          },
+          "modelVersion": {
+            "type": "string",
+            "title": "Modelversion",
+            "examples": [
+              "fire-cnn-v1"
+            ]
+          },
+          "analyzedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Analyzedat",
+            "description": "When the analysis ran, in UTC (not when the photo was taken)"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint",
+            "description": "Perceptual hash of the photo (see /photos/fingerprint), so Incident can find near-duplicate photos without a second call",
+            "examples": [
+              "c3a1e0f07c3c1e0f"
+            ]
+          },
+          "camera": {
+            "$ref": "#/components/schemas/CameraData",
+            "description": "Date, device and GPS written by the camera, for authenticity checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "confidence",
+          "probabilities",
+          "modelVersion",
+          "analyzedAt",
+          "fingerprint",
+          "camera"
+        ],
+        "title": "FireImageAnalysis"
+      },
+      "FireRiskFeatures": {
+        "properties": {
+          "forestZoneId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Forestzoneid",
+            "examples": [
+              4
+            ]
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "examples": [
+              36.8
+            ]
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "examples": [
+              8.7
+            ]
+          },
+          "temperatureCelsius": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": -100.0,
+            "title": "Temperaturecelsius",
+            "examples": [
+              38.5
+            ]
+          },
+          "humidityPercent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Humiditypercent",
+            "examples": [
+              22.0
+            ]
+          },
+          "windSpeedKph": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Windspeedkph",
+            "examples": [
+              35.0
+            ]
+          },
+          "rainfallMm": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Rainfallmm",
+            "examples": [
+              0.0
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Recordedat",
+            "description": "Observation time in UTC"
+          }
+        },
+        "type": "object",
+        "required": [
+          "forestZoneId",
+          "temperatureCelsius",
+          "humidityPercent",
+          "windSpeedKph",
+          "rainfallMm",
+          "recordedAt"
+        ],
+        "title": "FireRiskFeatures"
+      },
+      "FireRiskPrediction": {
+        "properties": {
+          "riskScore": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Riskscore",
+            "examples": [
+              81
+            ]
+          },
+          "riskLevel": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "VERY_HIGH"
+            ],
+            "title": "Risklevel"
+          },
+          "modelVersion": {
+            "type": "string",
+            "title": "Modelversion",
+            "examples": [
+              "rules-v1"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "riskScore",
+          "riskLevel",
+          "modelVersion"
+        ],
+        "title": "FireRiskPrediction"
+      },
+      "GroupingRequest": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ReportLocation"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Reports"
+          },
+          "maxDistanceKm": {
+            "type": "number",
+            "maximum": 50.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Maxdistancekm",
+            "description": "Reports further apart are different fires",
+            "default": 2.0
+          },
+          "maxHoursApart": {
+            "type": "number",
+            "maximum": 72.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Maxhoursapart",
+            "description": "Reports further apart in time are different fires",
+            "default": 6.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "reports"
+        ],
+        "title": "GroupingRequest"
+      },
+      "GroupingResult": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/FireGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "reportsInSharedGroups": {
+            "type": "integer",
+            "title": "Reportsinsharedgroups",
+            "description": "Reports that probably describe a fire reported more than once"
+          },
+          "maxDistanceKm": {
+            "type": "number",
+            "title": "Maxdistancekm"
+          },
+          "maxHoursApart": {
+            "type": "number",
+            "title": "Maxhoursapart"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "reportsInSharedGroups",
+          "maxDistanceKm",
+          "maxHoursApart"
+        ],
+        "title": "GroupingResult"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -67,6 +832,151 @@
           "status"
         ],
         "title": "Health"
+      },
+      "ModelInfo": {
+        "properties": {
+          "loaded": {
+            "type": "boolean",
+            "title": "Loaded"
+          },
+          "modelVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelversion"
+          },
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Classes",
+            "default": []
+          },
+          "trainedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trainedat"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "loaded"
+        ],
+        "title": "ModelInfo"
+      },
+      "PhotoFingerprint": {
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "title": "Fingerprint",
+            "description": "64-bit perceptual hash, 16 hex characters",
+            "examples": [
+              "c3a1e0f07c3c1e0f"
+            ]
+          },
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm",
+            "examples": [
+              "phash-64"
+            ]
+          },
+          "camera": {
+            "$ref": "#/components/schemas/CameraData",
+            "description": "Date, device and GPS written by the camera"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fingerprint",
+          "algorithm",
+          "camera"
+        ],
+        "title": "PhotoFingerprint"
+      },
+      "Point": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "title": "Point"
+      },
+      "ReportLocation": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Id",
+            "description": "Incident id"
+          },
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude"
+          },
+          "occurredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              }
+            ],
+            "title": "Occurredat",
+            "description": "Exact time (ISO date-time) or, like today's fireDate, a date",
+            "examples": [
+              "2026-11-30T14:20:00Z",
+              "2026-11-30"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "latitude",
+          "longitude",
+          "occurredAt"
+        ],
+        "title": "ReportLocation"
       },
       "ServiceIdentity": {
         "properties": {
@@ -115,6 +1025,54 @@
           "timestamp"
         ],
         "title": "ServiceIdentity"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Keycloak access token of a signed-in user. Paste the token only, without the word Bearer."
       }
     }
   },
@@ -122,12 +1080,28 @@
     {
       "name": "Service connectivity",
       "description": "Instance identity and process health."
+    },
+    {
+      "name": "Fire photo analysis",
+      "description": "Fire/no-fire classification of incident photos."
+    },
+    {
+      "name": "Incident photo checks",
+      "description": "Near-duplicate photos and reports of the same fire; no model needed."
+    },
+    {
+      "name": "Fire-risk prediction",
+      "description": "Predicted fire risk for Fire Risk (contract C17)."
     }
   ],
   "servers": [
     {
-      "description": "Public gateway route",
       "url": "/analytics"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
     }
   ]
 }

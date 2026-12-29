@@ -163,7 +163,6 @@ class IncidentCommunicationTest {
             mvc.perform(put("/fire-incidents/" + incident.getId()).contentType(MediaType.APPLICATION_JSON).content(request(8)))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").isNotEmpty());
             assertThat(incidents.findById(incident.getId()).orElseThrow().getForestZoneId()).isEqualTo(7L);
-            // Other fields can still be corrected while the zone stays the same.
             mvc.perform(put("/fire-incidents/" + incident.getId()).contentType(MediaType.APPLICATION_JSON).content(request(7)))
                 .andExpect(status().isOk());
         }

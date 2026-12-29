@@ -26,6 +26,7 @@ class ForestIncidentCommunicationTest {
     static final AtomicInteger calls = new AtomicInteger();
     static final AtomicReference<String> upstreamBody = new AtomicReference<>();
     static final AtomicReference<String> path = new AtomicReference<>();
+    static final AtomicReference<String> token = new AtomicReference<>();
     static final HttpServer provider = startProvider();
     @Autowired MockMvc mvc;
     @Autowired ForestZoneRepository zones;
@@ -36,6 +37,7 @@ class ForestIncidentCommunicationTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/", exchange -> {
                 calls.incrementAndGet(); path.set(exchange.getRequestURI().toString());
+                token.set(exchange.getRequestHeaders().getFirst("Authorization"));
                 byte[] body = upstreamBody.get().getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(upstreamStatus.get(), body.length);
@@ -51,7 +53,7 @@ class ForestIncidentCommunicationTest {
     }
 
     @BeforeEach void resetProvider() {
-        upstreamStatus.set(200); calls.set(0); path.set(null);
+        upstreamStatus.set(200); calls.set(0); path.set(null); token.set(null);
         zoneId = zones.saveAndFlush(new ForestZone("Communication test", "Test", 36.0, 9.0)).getId();
         upstreamBody.set("[{\"id\":31,\"status\":\"VERIFIED\",\"forestZoneId\":" + zoneId + "}]");
     }
@@ -71,6 +73,18 @@ class ForestIncidentCommunicationTest {
         upstreamBody.set("[]");
         mvc.perform(get("/api/forest-zones/" + zoneId + "/incidents"))
             .andExpect(status().isOk()).andExpect(content().json("[]"));
+    }
+
+    @Test void forwardsTheUserTokenAndReportsRefusals() throws Exception {
+        String url = "/api/forest-zones/" + zoneId + "/incidents";
+        mvc.perform(get(url).header("Authorization", "Bearer officer-token")).andExpect(status().isOk());
+        assertThat(token.get()).isEqualTo("Bearer officer-token");
+        mvc.perform(get(url)).andExpect(status().isOk());
+        assertThat(token.get()).isNull();
+        for (int refused : new int[]{401, 403}) {
+            upstreamStatus.set(refused);
+            mvc.perform(get(url)).andExpect(status().is(refused));
+        }
     }
 
     @Test void basicZoneReadDoesNotCallIncidentAndInvalidRequestsStayLocal() throws Exception {

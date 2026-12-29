@@ -59,6 +59,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     private final List<PathPattern> protectedWritePaths;
     private final List<PathPattern> publicPaths;
     private final List<PathPattern> officerPaths;
+    private final List<PathPattern> officerWritePaths;
     private final List<PathPattern> adminPaths;
 
     public AuthenticationFilter(AuthSettings settings, ReactiveJwtDecoder keycloakJwtDecoder) {
@@ -68,6 +69,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         this.protectedWritePaths = settings.protectedWritePaths().stream().map(parser::parse).toList();
         this.publicPaths = settings.publicPaths().stream().map(parser::parse).toList();
         this.officerPaths = settings.officerPaths().stream().map(parser::parse).toList();
+        this.officerWritePaths = settings.officerWritePaths().stream().map(parser::parse).toList();
         this.adminPaths = settings.adminPaths().stream().map(parser::parse).toList();
     }
 
@@ -90,7 +92,8 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         return decoder.decode(authorization.substring(7).trim())
                 .map(AuthenticationFilter::user)
                 .flatMap(user -> {
-                    boolean officerOnly = officerPaths.stream().anyMatch(p -> p.matches(path));
+                    boolean officerOnly = officerPaths.stream().anyMatch(p -> p.matches(path))
+                            || (!safeMethod && officerWritePaths.stream().anyMatch(p -> p.matches(path)));
                     boolean adminOnly = adminPaths.stream().anyMatch(p -> p.matches(path));
                     if (adminOnly && !user.role().equals("ADMIN")) {
                         return problem(exchange, HttpStatus.FORBIDDEN,
@@ -192,7 +195,8 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     @ConfigurationProperties("reverde.auth")
     public record AuthSettings(String jwkSetUri, String realm, String clientId,
                                List<String> protectedPaths, List<String> protectedWritePaths,
-                               List<String> publicPaths, List<String> officerPaths, List<String> adminPaths) {
+                               List<String> publicPaths, List<String> officerPaths,
+                               List<String> officerWritePaths, List<String> adminPaths) {
         public AuthSettings {
             realm = realm == null || realm.isBlank() ? "reverde" : realm;
             clientId = clientId == null || clientId.isBlank() ? "reverde-app" : clientId;
@@ -200,6 +204,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             protectedWritePaths = protectedWritePaths == null ? List.of() : List.copyOf(protectedWritePaths);
             publicPaths = publicPaths == null ? List.of() : List.copyOf(publicPaths);
             officerPaths = officerPaths == null ? List.of() : List.copyOf(officerPaths);
+            officerWritePaths = officerWritePaths == null ? List.of() : List.copyOf(officerWritePaths);
             adminPaths = adminPaths == null ? List.of() : List.copyOf(adminPaths);
         }
     }

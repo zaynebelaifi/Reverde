@@ -4,7 +4,6 @@ import { IncidentApi } from './incident-api';
 import { EVENT_LABELS, FireIncident, IncidentEvent } from './incident-model';
 import { ROLE_LABELS, UserRole } from './auth-session';
 
-/** Timeline of one incident: who reported, edited, verified or closed it, added photos or assessments, and when. */
 @Component({
   selector: 'app-incident-history', standalone: true, imports: [CommonModule],
   template: `
@@ -52,9 +51,7 @@ import { ROLE_LABELS, UserRole } from './auth-session';
 })
 export class IncidentHistory {
   private readonly api = inject(IncidentApi);
-  /** The incident shown. A new object (after a refresh of the list) reloads the history. */
   readonly incident = input.required<FireIncident>();
-  /** Anything that changes when the incident's assessments change, so the history reloads with them. */
   readonly key = input<unknown>(null);
   readonly events = signal<IncidentEvent[]>([]);
   readonly loading = signal(false);

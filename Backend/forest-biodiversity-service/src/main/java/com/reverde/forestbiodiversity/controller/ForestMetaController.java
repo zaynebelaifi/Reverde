@@ -18,11 +18,18 @@ public class ForestMetaController {
     @GetMapping("/meta/layers")
     public List<Map<String, Object>> layers() {
         return List.of(
-            Map.of("id", "biodiversityScore", "label", "Biodiversity score", "formula", "Percentile of species richness among forested cells", "minimumObservations", 10, "status", "demo"),
-            Map.of("id", "forestCoverPct", "label", "Forest cover", "formula", "Tree-cover pixels / cell pixels × 100", "source", "ESA WorldCover", "status", "planned"),
-            Map.of("id", "protectedAreaPct", "label", "Protected areas", "formula", "Protected-area intersection / cell area × 100", "source", "OpenStreetMap Overpass", "status", "planned"),
-            Map.of("id", "observationCount", "label", "Observations", "formula", "Count of imported occurrences", "limitation", "Sampling effort is not abundance", "status", "demo")
+            layer("biodiversityScore", "Biodiversity score", "GBIF", "Distinct observed species / maximum cell richness × 100; at least 10 occurrences", "biodiversity_score"),
+            layer("forestCoverPct", "Tree cover (2021)", "ESA WorldCover 2021 v200", "Area-weighted sample of tree and mangrove classes; approximate mapped estimate", "forest_cover_pct"),
+            layer("protectedAreaPct", "Mapped protected coverage", "OpenStreetMap", "Union of mapped protected polygons intersecting each cell / cell area × 100", "protected_area_pct"),
+            layer("treeCoverLossHa", "Mapped tree loss (2001–2025)", "Hansen/UMD/Google/USGS/NASA", "Area-weighted sampled loss footprint in hectares; approximate mapped estimate", "tree_cover_loss_ha"),
+            layer("observationCount", "Occurrences", "GBIF", "Imported occurrence count; sampling effort is not abundance", "observation_count"),
+            layer("speciesRichness", "Observed species richness", "GBIF", "Distinct scientific names in each H3 cell", "species_richness")
         );
+    }
+
+    private Map<String,Object> layer(String id, String label, String source, String formula, String column) {
+        boolean populated = jdbc.queryForObject("SELECT count(*) FROM hex_cell WHERE " + column + " IS NOT NULL", Integer.class) > 0;
+        return Map.of("id",id,"label",label,"source",source,"formula",formula,"status",populated ? "available" : "not imported");
     }
 
     @GetMapping("/meta/freshness")

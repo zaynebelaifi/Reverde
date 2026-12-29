@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
-/** HTTP client for the Python analytics-service, resolved by name through Eureka and load balanced. */
 @Configuration
 public class AnalyticsClientConfig {
     @Bean
@@ -15,7 +14,6 @@ public class AnalyticsClientConfig {
     RestClient.Builder analyticsRestClientBuilder(
             @Value("${reverde.analytics.connect-timeout-ms:2000}") int connectTimeout,
             @Value("${reverde.analytics.read-timeout-ms:10000}") int readTimeout) {
-        // The model needs more time than a database lookup, so reads wait longer than the 3s used for Forest.
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(connectTimeout);
         factory.setReadTimeout(readTimeout);

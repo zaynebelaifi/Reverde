@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: ${FOREST_DB_USER:-reverde}
       POSTGRES_PASSWORD: ${FOREST_DB_PASSWORD:-reverde}
     ports:
-      - "5433:5432"
+      - "${FOREST_DB_PORT:-5434}:5432"
     volumes:
       - forest-db-data:/var/lib/postgresql/data
     healthcheck:

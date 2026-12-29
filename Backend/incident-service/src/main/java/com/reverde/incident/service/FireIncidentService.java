@@ -56,7 +56,6 @@ public class FireIncidentService {
         this.events = events;
     }
 
-    // CREATE
     public FireIncident createIncident(FireIncidentRequest request) {
 
         forestZones.requireZone(request.forestZoneId());
@@ -79,7 +78,6 @@ public class FireIncidentService {
         FireIncident saved = fireIncidentRepository.save(incident);
         history.record(saved.getId(), IncidentEventType.REPORTED, "Forest zone " + saved.getForestZoneId()
                 + ", fire on " + saved.getFireDate() + ", at " + saved.getLatitude() + ", " + saved.getLongitude());
-        // What Fire Risk said about the zone when the fire was reported (kept even if the risk changes later).
         com.reverde.incident.dto.FireRiskContext risk = fireRisk.forZone(saved.getForestZoneId(), saved.getFireDate());
         history.record(saved.getId(), IncidentEventType.FIRE_RISK_AT_REPORT, risk.hasRisk()
                 ? risk.riskLevel() + " (" + risk.riskScore() + "/100), assessed " + risk.assessedAt()
@@ -88,7 +86,6 @@ public class FireIncidentService {
         return saved;
     }
 
-    // READ ALL
     @Transactional(readOnly = true)
     public List<FireIncident> getAllIncidents() {
 
@@ -100,7 +97,6 @@ public class FireIncidentService {
         if (forestZoneId != null && forestZoneId <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "forestZoneId must be positive.");
         }
-        // A reporter only sees their own reports; officers and other services see all.
         Caller caller = Caller.current();
         Specification<FireIncident> filter = (root, query, cb) -> cb.and(
             forestZoneId == null ? cb.conjunction() : cb.equal(root.get("forestZoneId"), forestZoneId),
@@ -109,7 +105,6 @@ public class FireIncidentService {
         return fireIncidentRepository.findAll(filter, Sort.by("id"));
     }
 
-    // READ BY ID
     @Transactional(readOnly = true)
     public FireIncident getIncidentById(Long id) {
 
@@ -120,14 +115,12 @@ public class FireIncidentService {
                 ));
     }
 
-    // UPDATE
     public FireIncident updateIncident(
             Long id, FireIncidentRequest request) {
 
         FireIncident incident = getIncidentById(id);
 
         if (!request.forestZoneId().equals(incident.getForestZoneId())) {
-            // Recovery projects are created from VERIFIED incidents and keep their zone; changing it later breaks them.
             if (incident.getStatus() != IncidentStatus.REPORTED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "The forest zone is locked once an incident is " + incident.getStatus() + ".");
@@ -156,7 +149,6 @@ public class FireIncidentService {
         return saved;
     }
 
-    // DELETE
     public void deleteIncident(Long id) {
 
         FireIncident incident = getIncidentById(id);
@@ -168,8 +160,6 @@ public class FireIncidentService {
             );
         }
 
-        // The photos belong to the report: they are deleted with it. Their files are removed only after
-        // the database change is committed, so a failed delete never loses a photo.
         List<IncidentPhoto> photos = photoRepository.findByIncidentIdOrderByIdAsc(id);
 
         try {
@@ -204,7 +194,6 @@ public class FireIncidentService {
 
         IncidentStatus currentStatus = incident.getStatus();
 
-        // Allow repeated requests with the same status
         if (currentStatus == newStatus) {
             return incident;
         }
@@ -230,7 +219,6 @@ public class FireIncidentService {
         history.record(id, newStatus == IncidentStatus.VERIFIED ? IncidentEventType.VERIFIED : IncidentEventType.CLOSED,
                 currentStatus + " → " + newStatus);
         if (newStatus == IncidentStatus.VERIFIED) {
-            // Sent to RabbitMQ after the commit (IncidentEventPublisher), never for a change that is rolled back.
             events.publishEvent(com.reverde.incident.event.IncidentVerified.of(saved, com.reverde.incident.security.Caller.current()));
         }
         return saved;

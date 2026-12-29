@@ -18,16 +18,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/**
- * Optional risk context from fire-risk-service (contract: GET /risk-assessments/latest?forestZoneId=).
- * Any failure becomes UNAVAILABLE, so reporting, verifying and listing incidents never depend on Fire Risk.
- * Answers are cached per zone for a few minutes: a list of many incidents in few zones makes few calls.
- */
 @Service
 public class FireRiskLookup {
     private static final Logger log = LoggerFactory.getLogger(FireRiskLookup.class);
     static final Duration CACHE_FOR = Duration.ofMinutes(3);
-    /** An assessment older than this before the fire date may not reflect the conditions of the fire. */
     static final Duration STALE_AFTER = Duration.ofDays(3);
     private static final Set<String> LEVELS = Set.of("LOW", "MODERATE", "HIGH", "VERY_HIGH");
 
@@ -47,7 +41,6 @@ public class FireRiskLookup {
         this.clock = clock;
     }
 
-    /** Risk of a zone, judged against the fire date (null: today). */
     public FireRiskContext forZone(Long zoneId, LocalDate fireDate) {
         Cached answer = fetch(zoneId);
         if (answer.failure() == Status.NO_ASSESSMENT) {
@@ -78,11 +71,10 @@ public class FireRiskLookup {
         } catch (FeignException exception) {
             fresh = new Cached(now, null, exception.status() == 404 ? Status.NO_ASSESSMENT : Status.UNAVAILABLE);
             if (exception.status() != 404) log.info("Fire Risk unavailable for zone {}: {}", zoneId, exception.getMessage());
-        } catch (RuntimeException exception) { // no instance in Eureka, decoding problems, ...
+        } catch (RuntimeException exception) {
             fresh = new Cached(now, null, Status.UNAVAILABLE);
             log.info("Fire Risk unavailable for zone {}: {}", zoneId, exception.getMessage());
         }
-        // Do not remember an outage for long: try again on the next request after 20 seconds.
         if (fresh.failure() == Status.UNAVAILABLE) fresh = new Cached(now.minus(CACHE_FOR).plusSeconds(20), null, Status.UNAVAILABLE);
         cache.put(zoneId, fresh);
         return fresh;

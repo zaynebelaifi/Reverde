@@ -118,7 +118,7 @@ public class ForestMapController {
                 SELECT source_id, detected_at, latitude, longitude, confidence,
                        satellite, brightness, frp, day_night, source
                 FROM fire_hotspot
-                WHERE detected_at >= CURRENT_TIMESTAMP - (? * INTERVAL '1 day')
+                WHERE detected_at >= CURRENT_TIMESTAMP - (? * INTERVAL '1 day') AND detected_at <= CURRENT_TIMESTAMP
                 ORDER BY detected_at DESC
                 """, (rs, rowNum) -> {
                     var record = new LinkedHashMap<String, Object>();
@@ -221,9 +221,9 @@ public class ForestMapController {
         SELECT h3_index, governorate, delegation, forest_cover_pct, biodiversity_score,
                protected_area_pct, tree_cover_loss_ha, species_richness,
                threatened_species_count, fire_pressure, species_at_risk,
-               observation_count, source, source_id, %s AS geometry
+               observation_count, source, source_id, %s AS geometry, %s AS metric_metadata
             FROM hex_cell WHERE h3_index = ?
-            """.formatted(demo ? "boundary" : "ST_AsGeoJSON(boundary)"), (rs, rowNum) -> {
+            """.formatted(demo ? "boundary" : "ST_AsGeoJSON(boundary)", demo ? "'{}'" : "metric_metadata::text"), (rs, rowNum) -> {
                 var cell = new LinkedHashMap<String, Object>();
                 cell.put("h3Index", rs.getString("h3_index"));
                 cell.put("governorate", rs.getString("governorate"));
@@ -239,6 +239,7 @@ public class ForestMapController {
                 cell.put("observationCount", rs.getInt("observation_count"));
                 cell.put("source", rs.getString("source"));
                 cell.put("sourceId", rs.getString("source_id"));
+                cell.put("metricMetadata", json(rs.getString("metric_metadata")));
                 cell.put("geometry", json(rs.getString("geometry")));
                 return cell;
             }, h3Index);
@@ -277,8 +278,11 @@ public class ForestMapController {
             SELECT 'species', id, common_name, scientific_name FROM species
              WHERE lower(common_name) LIKE ? OR lower(scientific_name) LIKE ?
             ORDER BY name LIMIT 25
-            """, (rs, rowNum) -> Map.of("kind", rs.getString("kind"), "id", rs.getLong("id"),
-                "name", rs.getString("name"), "context", rs.getString("code")),
+            """, (rs, rowNum) -> {
+                var result = new LinkedHashMap<String,Object>();
+                result.put("kind",rs.getString("kind")); result.put("id",rs.getLong("id"));
+                result.put("name",rs.getString("name")); result.put("context",rs.getString("code")); return result;
+            },
             like, like, like, like, like, like);
     }
 
@@ -291,10 +295,12 @@ public class ForestMapController {
             SELECT h3_index, governorate, %s AS metric_value, observation_count, source
             FROM hex_cell WHERE resolution = 5 AND %s IS NOT NULL
             ORDER BY %s DESC LIMIT ?
-            """.formatted(column, column, column), (rs, rowNum) -> Map.of(
-                "h3Index", rs.getString("h3_index"), "governorate", rs.getString("governorate"),
-                "value", rs.getObject("metric_value"), "observationCount", rs.getInt("observation_count"),
-                "source", rs.getString("source")), limit);
+            """.formatted(column, column, column), (rs, rowNum) -> {
+                var result = new LinkedHashMap<String,Object>();
+                result.put("h3Index",rs.getString("h3_index")); result.put("governorate",rs.getString("governorate"));
+                result.put("value",rs.getObject("metric_value")); result.put("observationCount",rs.getInt("observation_count"));
+                result.put("source",rs.getString("source")); return result;
+            }, limit);
     }
 
     @GetMapping("/export")

@@ -1,7 +1,7 @@
 # Forest API Endpoints
 
 All browser paths use the gateway prefix `/forests`. The service-local path is
-shown below.
+shown below. Access per role: [roles-and-permissions.md](roles-and-permissions.md).
 
 ## Forest zones
 
@@ -53,7 +53,7 @@ shown below.
 | Method | Service path | Purpose |
 |---|---|---|
 | GET | `/api/v1/forest/admin/jobs` | Jobs, schedules, enabled state, latest runs |
-| POST | `/api/v1/forest/admin/jobs/{job}/run` | ADMIN manual run |
+| POST | `/api/v1/forest/admin/jobs/{job}/run` | OFFICER/ADMIN manual run |
 
 ## Communication-matrix audit
 

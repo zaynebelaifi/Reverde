@@ -26,19 +26,28 @@ public class ForestIngestionJobService {
     private static final Logger log = LoggerFactory.getLogger(ForestIngestionJobService.class);
     private static final List<String> JOBS = List.of("boundaries-sync", "forests-protected-sync", "land-cover-sync",
         "tree-cover-loss-sync", "species-occurrences-sync", "fire-hotspots-sync", "hex-aggregation");
+    private final java.util.Set<String> active = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final OffsetDateTime bootStartedAt = OffsetDateTime.now();
+    private final java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final ForestExternalDataService externalData;
     private final JdbcTemplate jdbc;
     private final Environment environment;
     private final ObjectMapper mapper;
     private final HexAggregationService hexAggregation;
-    private final RestClient gbif = RestClient.builder().baseUrl("https://api.gbif.org/v1").build();
-    private final RestClient firms = RestClient.builder().baseUrl("https://firms.modaps.eosdis.nasa.gov").build();
+    private final RestClient gbif = RestClient.builder().baseUrl("https://api.gbif.org/v1").requestFactory(httpTimeouts()).build();
+    private final RestClient firms = RestClient.builder().baseUrl("https://firms.modaps.eosdis.nasa.gov").requestFactory(httpTimeouts()).build();
     private final boolean demo;
 
     public ForestIngestionJobService(JdbcTemplate jdbc, Environment environment, ObjectMapper mapper,
-                                     HexAggregationService hexAggregation,
+                                     HexAggregationService hexAggregation, ForestExternalDataService externalData,
                                      @Value("${forest.map.demo:false}") boolean demo) {
         this.jdbc = jdbc; this.environment = environment; this.mapper = mapper;
-        this.hexAggregation = hexAggregation; this.demo = demo;
+        this.hexAggregation = hexAggregation; this.externalData = externalData; this.demo = demo;
+    }
+
+    private static org.springframework.http.client.SimpleClientHttpRequestFactory httpTimeouts() {
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(10000); factory.setReadTimeout(45000); return factory;
     }
 
     public List<String> jobs() { return JOBS; }
@@ -49,14 +58,21 @@ public class ForestIngestionJobService {
 
     private void run(String job, boolean manual) {
         if (!JOBS.contains(job)) throw new IllegalArgumentException("unknown ingestion job: " + job);
-        execute(job, () -> {
+        if (!active.add(job)) {
+            if (manual) throw new com.reverde.forestbiodiversity.exception.DomainConflictException("This job is already queued or running.");
+            return;
+        }
+        Long runId;
+        try {
+            runId = jdbc.queryForObject("INSERT INTO ingestion_job_run(job, started_at, status) VALUES (?, CURRENT_TIMESTAMP, 'QUEUED') RETURNING id", Long.class, job);
+        } catch (RuntimeException error) { active.remove(job); throw error; }
+        executor.submit(() -> execute(job, runId, () -> {
             if (!manual && !enabled(job)) return new Counts(0, 0, 0, "SKIPPED", "Job disabled by configuration");
             return switch (job) {
                 case "boundaries-sync" -> syncBoundaries();
                 case "species-occurrences-sync" -> syncGbifOccurrences();
-                case "forests-protected-sync" -> skipped("OSM Overpass adapter requires the production profile");
-                case "land-cover-sync" -> skipped("ESA WorldCover raster adapter requires the production profile");
-                case "tree-cover-loss-sync" -> skipped("GFW API key is not configured");
+                case "forests-protected-sync" -> counts(externalData.syncProtectedAreas());
+                case "land-cover-sync", "tree-cover-loss-sync" -> counts(externalData.syncRaster(job));
                 case "fire-hotspots-sync" -> syncFireHotspots();
                 case "hex-aggregation" -> {
                     if (demo) yield skipped("H3 aggregation is disabled in demo mode");
@@ -65,7 +81,20 @@ public class ForestIngestionJobService {
                 }
                 default -> skipped("No adapter configured");
             };
-        });
+        }));
+    }
+
+    private Counts counts(ForestExternalDataService.Result result) {
+        return new Counts(result.read(), result.inserted(), result.updated(), "SUCCESS", null);
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void stop() { executor.shutdownNow(); }
+
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void recoverInterruptedRuns() {
+        if (!environment.getProperty("spring.flyway.enabled", Boolean.class, true)) return;
+        jdbc.update("UPDATE ingestion_job_run SET status='FAILED', finished_at=CURRENT_TIMESTAMP, error='Service restarted before this job completed; run it again' WHERE status IN ('RUNNING','QUEUED') AND started_at < ?", bootStartedAt);
     }
 
     @Scheduled(cron = "${forest.jobs.boundaries-sync}", zone = "${forest.jobs.zone}") public void boundariesSync() { run("boundaries-sync", false); }
@@ -89,6 +118,12 @@ public class ForestIngestionJobService {
             detail.put("name", job);
             detail.put("schedule", environment.getProperty("forest.jobs." + job, "not configured"));
             detail.put("enabled", enabled(job));
+            detail.put("running", active.contains(job));
+            boolean raster = job.equals("land-cover-sync") || job.equals("tree-cover-loss-sync");
+            boolean ready = (!raster || environment.containsProperty("FOREST_RASTER_PYTHON"))
+                && (!job.equals("fire-hotspots-sync") || !environment.getProperty("FIRMS_MAP_KEY", "").isBlank());
+            detail.put("available", ready);
+            detail.put("message", ready ? "" : raster ? "Install and configure the local raster importer first." : "Add a NASA FIRMS key to enable this feed.");
             details.add(detail);
         }
         return details;
@@ -116,6 +151,7 @@ public class ForestIngestionJobService {
                     """, code, name, props.get("gouv_ar"), sourceId, geometry);
                 read++; if (exists) updated++; else inserted++;
             }
+            jdbc.update("UPDATE data_source SET last_success=CURRENT_TIMESTAMP WHERE name='Riate Lab'");
             return new Counts(read, inserted, updated, "SUCCESS", null);
         } catch (Exception ex) { throw new IllegalStateException("Boundary sync failed: " + ex.getMessage(), ex); }
     }
@@ -158,6 +194,7 @@ public class ForestIngestionJobService {
             offset += page.size();
             if (page.size() < limit) break;
         }
+        jdbc.update("UPDATE data_source SET last_success=CURRENT_TIMESTAMP WHERE name='GBIF'");
         return new Counts(read, inserted, updated, "SUCCESS", null);
     }
 
@@ -172,7 +209,11 @@ public class ForestIngestionJobService {
             .retrieve().body(String.class);
         if (response == null || response.isBlank()) return skipped("NASA FIRMS returned no CSV data");
         String[] lines = response.split("\\R");
-        if (lines.length < 2) return skipped("NASA FIRMS returned no hotspot rows");
+        if (lines.length < 2) {
+            if (!lines[0].startsWith("latitude,")) throw new IllegalStateException("NASA FIRMS did not return a valid detection feed");
+            jdbc.update("UPDATE data_source SET last_success=CURRENT_TIMESTAMP WHERE name='NASA FIRMS'");
+            return new Counts(0, 0, 0, "SUCCESS", null);
+        }
         String[] headers = lines[0].split(",", -1);
         Map<String, Integer> columns = new LinkedHashMap<>();
         for (int i = 0; i < headers.length; i++) columns.put(headers[i].trim().toLowerCase(), i);
@@ -263,15 +304,18 @@ public class ForestIngestionJobService {
 
     private Counts skipped(String reason) { log.warn("Forest ingestion skipped: {}", reason); return new Counts(0, 0, 0, "SKIPPED", reason); }
 
-    private void execute(String job, Supplier<Counts> operation) {
-        var started = OffsetDateTime.now();
+    private void execute(String job, Long runId, Supplier<Counts> operation) {
         try {
+            jdbc.update("UPDATE ingestion_job_run SET status='RUNNING', started_at=CURRENT_TIMESTAMP WHERE id=?", runId);
             var result = operation.get();
-            jdbc.update("INSERT INTO ingestion_job_run(job, started_at, finished_at, status, rows_read, rows_inserted, rows_updated, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", job, started, OffsetDateTime.now(), result.status(), result.read(), result.inserted(), result.updated(), result.error());
+            jdbc.update("UPDATE ingestion_job_run SET finished_at=CURRENT_TIMESTAMP,status=?,rows_read=?,rows_inserted=?,rows_updated=?,error=? WHERE id=?", result.status(),result.read(),result.inserted(),result.updated(),result.error(),runId);
         } catch (RuntimeException ex) {
-            log.error("Ingestion job {} failed", job, ex);
-            jdbc.update("INSERT INTO ingestion_job_run(job, started_at, finished_at, status, rows_read, rows_inserted, rows_updated, error) VALUES (?, ?, ?, 'FAILED', 0, 0, 0, ?)", job, started, OffsetDateTime.now(), ex.getMessage());
-        }
+            String message = ex.getMessage() == null ? "Import failed" : ex.getMessage();
+            String firmsKey = environment.getProperty("FIRMS_MAP_KEY", "");
+            if (!firmsKey.isBlank()) message = message.replace(firmsKey, "<redacted>");
+            log.error("Ingestion job {} failed: {}", job, message);
+            jdbc.update("UPDATE ingestion_job_run SET finished_at=CURRENT_TIMESTAMP,status='FAILED',error=? WHERE id=?",message,runId);
+        } finally { active.remove(job); }
     }
 
     public List<Map<String, Object>> latestRuns() {

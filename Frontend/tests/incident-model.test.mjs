@@ -97,7 +97,7 @@ test('a Keycloak token gives the user, with the strongest realm role', async () 
   assert.equal(sessionValid(session, 2000), true);   // access token expired, but it can still be refreshed
   assert.equal(sessionValid(session, 6000), false);  // nothing left: sign in again
   assert.equal(sessionValid({ ...session, user: { ...user, id: 7 } }, 2000), false); // a session from the old numeric login
-  assert.equal(keycloakBase('', { protocol: 'http:', hostname: 'localhost' }), 'http://127.0.0.1:8180');
+  assert.equal(keycloakBase('', { protocol: 'http:', hostname: 'localhost' }), 'http://localhost:8180');
   assert.equal(keycloakBase('http://10.0.2.2:18080', { protocol: 'http:', hostname: 'localhost' }), 'http://10.0.2.2:8180');
 });
 

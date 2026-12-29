@@ -6,12 +6,6 @@ import java.nio.charset.StandardCharsets;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/**
- * Who is calling. The API gateway checks the login token and sends the user as X-User-Id, X-User-Name and
- * X-User-Role (it removes those headers from every client request first, so they cannot be faked through it).
- * A request without them comes from another microservice (Recovery, Biodiversity) through Eureka: it is trusted
- * as before. In production only the gateway is reachable from outside, so only services can call without them.
- */
 public record Caller(String userId, String name, Role role) {
 
     public enum Role { REPORTER, OFFICER, ADMIN, SERVICE }
@@ -20,11 +14,9 @@ public record Caller(String userId, String name, Role role) {
     public static final String USER_NAME = "X-User-Name";
     public static final String USER_ROLE = "X-User-Role";
     public static final Caller SERVICE = new Caller(null, "service", Role.SERVICE);
-    /** Keycloak user ids are UUIDs; letters, digits and dashes only. */
     private static final java.util.regex.Pattern USER_ID_FORMAT = java.util.regex.Pattern.compile("[A-Za-z0-9-]{1,64}");
     private static final String MALFORMED = "!malformed";
 
-    /** The caller of the current HTTP request; SERVICE outside a request (e.g. message listeners). */
     public static Caller current() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             return from(attributes.getRequest());
@@ -37,7 +29,7 @@ public record Caller(String userId, String name, Role role) {
         if (id == null || id.isBlank()) return SERVICE;
         String userId = id.trim();
         if (!USER_ID_FORMAT.matcher(userId).matches()) {
-            return new Caller(MALFORMED, "", Role.REPORTER); // malformed: the fewest rights, matches nobody's reports
+            return new Caller(MALFORMED, "", Role.REPORTER);
         }
         String name = request.getHeader(USER_NAME);
         name = name == null ? "" : URLDecoder.decode(name, StandardCharsets.UTF_8);
@@ -48,11 +40,10 @@ public record Caller(String userId, String name, Role role) {
         } catch (IllegalArgumentException e) {
             role = Role.REPORTER;
         }
-        if (role == Role.SERVICE) role = Role.REPORTER; // only the absence of headers means "service"
+        if (role == Role.SERVICE) role = Role.REPORTER;
         return new Caller(userId, name, role);
     }
 
-    /** Officers, admins and other services can review, verify, close and delete. */
     public boolean canReview() {
         return role != Role.REPORTER;
     }

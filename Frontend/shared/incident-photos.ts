@@ -5,17 +5,8 @@ import { AuthSession } from './auth-session';
 import { IncidentPhoto, IncidentStatus, PhotoCapture, captureTime, locationProblem, photoValidation, photoVerdict, webcamProblem } from './incident-model';
 
 type Position = { latitude: number | null; longitude: number | null };
-/** A photo taken in the report form, kept in the browser until the incident exists. */
 type Pending = { blob: Blob; name: string; url: string; capture: PhotoCapture };
 
-/**
- * Photos of one incident, checked by analytics-service. Nobody can pick a file from the internet:
- * - mode "phone" (mobile app): the file input opens the rear camera (capture="environment");
- * - mode "webcam" (website): the computer's camera is shown live in the page and captured there.
- * The app sends when and where each photo was taken, so the backend can warn about old or far-away pictures.
- * Without an incidentId (the "report an incident" form) photos are kept in the browser; the form calls
- * uploadPending(id) once the incident is created.
- */
 @Component({
   selector: 'app-incident-photos', standalone: true, imports: [CommonModule],
   template: `
@@ -119,14 +110,10 @@ type Pending = { blob: Blob; name: string; url: string; capture: PhotoCapture };
 export class IncidentPhotos implements OnDestroy {
   private readonly api = inject(IncidentApi);
   readonly auth = inject(AuthSession);
-  /** blob: URLs of the loaded photo files, by photo id. */
   readonly images = signal<Record<number, string>>({});
-  /** null while the incident is being reported: photos are then kept until uploadPending(id). */
   readonly incidentId = input<number | null>(null);
   readonly status = input<IncidentStatus>('REPORTED');
-  /** A photo was added or analysed again on a saved incident (its history changed). */
   readonly changed = output<void>();
-  /** "phone" for the mobile app (rear camera), "webcam" for the website (live camera in the page). */
   readonly mode = input<'phone' | 'webcam'>('phone');
   readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
   readonly photos = signal<IncidentPhoto[]>([]);
@@ -135,7 +122,6 @@ export class IncidentPhotos implements OnDestroy {
   readonly error = signal('');
   readonly cameraOpen = signal(false);
   readonly starting = signal(false);
-  /** True while the device position is being read; a photo can only be taken once it is known. */
   readonly locating = signal(false);
   readonly shot = signal<{ blob: Blob; url: string; capture: PhotoCapture } | null>(null);
   readonly pending = signal<Pending[]>([]);
@@ -143,7 +129,6 @@ export class IncidentPhotos implements OnDestroy {
   draft() { return this.incidentId() === null; }
   count() { return this.draft() ? this.pending().length : this.photos().length; }
   private stream: MediaStream | null = null;
-  /** The device position read just before the photo; photos are only taken with location allowed. */
   private here: Position | null = null;
   private version = 0;
 
@@ -162,7 +147,7 @@ export class IncidentPhotos implements OnDestroy {
         if (version !== this.version) return;
         const url = URL.createObjectURL(blob);
         this.images.update(all => ({ ...all, [photo.id]: url }));
-      } catch { /* the card still shows the analysis; the picture stays a placeholder */ }
+      } catch {  }
     }
   }
 
@@ -176,9 +161,6 @@ export class IncidentPhotos implements OnDestroy {
     finally { if (version === this.version) this.loading.set(false); }
   }
 
-  // ---------------------------------------------------------------- phone: rear camera through the file input
-
-  /** Location must be allowed first: only then does the phone camera open. */
   async openPhoneCamera(picker: HTMLInputElement) {
     if (await this.requireLocation()) picker.click();
   }
@@ -195,13 +177,11 @@ export class IncidentPhotos implements OnDestroy {
     await this.send(file, file.name || 'photo.jpg', { capturedAt: captureTime(file.lastModified), ...here, source: 'FILE' });
   }
 
-  // ---------------------------------------------------------------- website: live webcam in the page
-
   async openCamera() {
     this.error.set('');
     const media = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
     if (!media?.getUserMedia) { this.error.set(webcamProblem('NoMediaDevices')); return; }
-    if (!(await this.requireLocation())) return; // location must be allowed before the camera opens
+    if (!(await this.requireLocation())) return;
     this.cameraOpen.set(true); this.starting.set(true);
     try {
       this.stream = await media.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
@@ -248,7 +228,6 @@ export class IncidentPhotos implements OnDestroy {
   closeCamera() { this.stopStream(); this.clearShot(); this.cameraOpen.set(false); this.here = null; }
 
   private async attach() {
-    // The <video> appears once cameraOpen is true; wait a tick for Angular to render it.
     for (let i = 0; i < 20 && !this.video(); i++) await new Promise(resolve => setTimeout(resolve, 25));
     const video = this.video()?.nativeElement;
     if (video && this.stream) { video.srcObject = this.stream; await video.play().catch(() => undefined); }
@@ -256,12 +235,10 @@ export class IncidentPhotos implements OnDestroy {
   private stopStream() { this.stream?.getTracks().forEach(track => track.stop()); this.stream = null; }
   private clearShot() { const s = this.shot(); if (s) URL.revokeObjectURL(s.url); this.shot.set(null); }
 
-  // ---------------------------------------------------------------- shared
-
   private async send(file: Blob, name: string, capture: PhotoCapture): Promise<boolean> {
     const id = this.incidentId();
     this.error.set('');
-    if (id === null) { // reporting: keep it until the incident exists
+    if (id === null) {
       this.pending.update(list => [...list, { blob: file, name, url: URL.createObjectURL(file), capture }]);
       return true;
     }
@@ -275,7 +252,6 @@ export class IncidentPhotos implements OnDestroy {
     finally { this.uploading.set(false); }
   }
 
-  /** Sends the photos taken while reporting to the new incident. Photos that fail stay in the list. */
   async uploadPending(incidentId: number): Promise<{ sent: number; failed: number }> {
     this.closeCamera();
     this.uploading.set(true); this.error.set('');
@@ -300,10 +276,6 @@ export class IncidentPhotos implements OnDestroy {
     finally { this.uploading.set(false); }
   }
 
-  /**
-   * Reads the device position before a photo is taken (the browser or phone asks for permission).
-   * If location is refused or off, the photo is not allowed: the reason and how to allow it are shown instead.
-   */
   private async requireLocation(): Promise<Position | null> {
     this.error.set(''); this.locating.set(true);
     try {
@@ -313,7 +285,6 @@ export class IncidentPhotos implements OnDestroy {
       return result;
     } finally { this.locating.set(false); }
   }
-  /** A new position for a retake; keeps the previous one if the new reading fails. */
   private async refreshLocation() {
     const result = await this.position();
     if (!('code' in result)) this.here = result;
