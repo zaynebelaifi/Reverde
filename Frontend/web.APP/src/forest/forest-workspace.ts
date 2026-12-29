@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, viewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ForestApi, apiMessage } from '../../../shared/forest-api';
@@ -13,8 +13,11 @@ type ForestTab = 'zones' | 'species' | 'observations';
   host: { '[class.anonymous]': 'auth.user() === null', '[class.reporter]': "auth.user()?.role === 'REPORTER'" },
   styles: [':host(.anonymous) .fw-workspace > :not(#forest-map-card):not(.anonymous-login){display:none}:host(.reporter) .fw-zone-form,:host(.reporter) .fw-inline-form,:host(.reporter) .fw-species-layout > .fw-form{display:none}.forest-admin-dashboard{margin:24px 0;padding:24px;border:1px solid #dce8dc;border-radius:18px;background:linear-gradient(135deg,#f7fbf5,#eef6ee);box-shadow:0 12px 35px rgba(28,72,44,.07)}.admin-dashboard-head{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}.admin-dashboard-head h2{margin:7px 0 5px;color:#183a29;font:800 23px Manrope,sans-serif}.admin-dashboard-head p{margin:0;color:#718275;font-size:12px}.admin-role{padding:7px 10px;border-radius:999px;background:#dcebd8;color:#396245;font-size:10px;font-weight:800;letter-spacing:.1em}.admin-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}.admin-kpis div{padding:14px 16px;border-radius:12px;background:#fff;border:1px solid #e3ece1}.admin-kpis strong{display:block;color:#214f35;font:800 25px Manrope,sans-serif}.admin-kpis span{color:#819083;font-size:10px}.admin-review-list{display:grid;gap:10px}.admin-review-item{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:15px;border-radius:12px;background:#fff;border:1px solid #e3ece1}.admin-review-item h3{margin:7px 0 5px;font-size:13px;color:#244433}.admin-review-item h3 small{font-weight:500;color:#77877b}.admin-review-item p{margin:0 0 7px;color:#68786c;font-size:11px}.admin-review-item>div:first-child>small{color:#95a296;font-size:9px}.status{display:inline-block;padding:4px 7px;border-radius:999px;font-size:8px;font-weight:800;letter-spacing:.08em}.status.pending{background:#fff0d1;color:#9a6b17}.admin-review-actions{display:flex;gap:7px;flex-shrink:0}.admin-review-actions button{border:0;border-radius:8px;padding:9px 11px;font-size:10px;font-weight:700;cursor:pointer}.admin-review-actions .approve{background:#286644;color:#fff}.admin-review-actions .deny{background:#fff0ed;color:#a34e43}.admin-review-actions button:disabled{opacity:.5;cursor:wait}.admin-empty{margin:0;padding:12px;color:#708274;font-size:11px}@media(max-width:650px){.admin-review-item{align-items:stretch;flex-direction:column}.admin-review-actions{justify-content:flex-end}}'],
   templateUrl: './forest-workspace.html', styleUrl: './forest-workspace.css' })
-export class ForestWorkspace implements OnInit {
+export class ForestWorkspace implements OnInit, OnDestroy {
   private readonly api = inject(ForestApi);
+  private readonly mapComponent = viewChild(ForestMap);
+  private jobTimer?: ReturnType<typeof setTimeout>;
+  private destroyed = false;
   readonly auth = inject(AuthSession);
   readonly tab = signal<ForestTab>('zones');
   readonly loading = signal(false);
@@ -49,11 +52,17 @@ export class ForestWorkspace implements OnInit {
     this.loading.set(true); this.error.set('');
     try {
       const [zones, species, observations, jobs] = await Promise.all([
-        this.api.zones(), this.api.species(), this.api.observations(),
-        this.auth.isAdmin() ? this.api.forestJobs() : Promise.resolve(null)
+        this.api.zones(),
+        // Guests only get the map: the server refuses the rest without a login.
+        this.auth.user() ? this.api.species() : Promise.resolve([]),
+        this.auth.user() ? this.api.observations() : Promise.resolve([]),
+        this.auth.canReview() ? this.api.forestJobs() : Promise.resolve(null)
       ]);
       this.zones.set(zones); this.species.set(species); this.observations.set(observations);
-      if (jobs) { this.jobDetails.set(jobs.jobDetails); this.jobRuns.set(jobs.latestRuns); }
+      if (jobs) {
+        this.jobDetails.set(jobs.jobDetails); this.jobRuns.set(jobs.latestRuns);
+        if (jobs.jobDetails.some(job => job.running)) this.scheduleJobPoll();
+      }
       if (!zones.some(zone => zone.id === this.selectedZoneId())) this.selectedZoneId.set(zones[0]?.id ?? null);
       if (!this.observationForm.forestZoneId) this.observationForm.forestZoneId = zones[0]?.id ?? null;
       if (!this.observationForm.speciesId) this.observationForm.speciesId = species[0]?.id ?? null;
@@ -64,7 +73,7 @@ export class ForestWorkspace implements OnInit {
   async selectZone(id: number) { this.selectedZoneId.set(id); await this.loadZoneSpecies(); }
   private async loadZoneSpecies() {
     const id = this.selectedZoneId();
-    if (!id) { this.zoneSpecies.set([]); return; }
+    if (!id || !this.auth.user()) { this.zoneSpecies.set([]); return; }
     try { this.zoneSpecies.set(await this.api.zoneSpecies(id)); } catch (error) { this.error.set(apiMessage(error)); }
   }
   async createZone() {
@@ -112,15 +121,30 @@ export class ForestWorkspace implements OnInit {
     } catch (error) { this.error.set(apiMessage(error)); }
     finally { this.reviewingId.set(null); }
   }
+  ngOnDestroy() { this.destroyed = true; if (this.jobTimer) clearTimeout(this.jobTimer); }
+  private scheduleJobPoll() {
+    if (this.destroyed) return;
+    if (this.jobTimer) clearTimeout(this.jobTimer);
+    this.jobTimer = setTimeout(() => { void this.pollJobs(); }, 2000);
+  }
+  private async pollJobs() {
+    try {
+      const jobs = await this.api.forestJobs();
+      if (this.destroyed) return;
+      this.jobDetails.set(jobs.jobDetails); this.jobRuns.set(jobs.latestRuns);
+      if (jobs.jobDetails.some(job => job.running)) this.scheduleJobPoll();
+      else { await this.refresh(); void this.mapComponent()?.load(); }
+    } catch (error) { if (!this.destroyed) this.error.set(apiMessage(error)); }
+  }
   async runJob(job: string) {
     this.runningJob.set(job); this.error.set(''); this.notice.set('');
     try {
       const result = await this.api.runForestJob(job);
+      if (this.destroyed) return;
       this.notice.set(`${result.job}: ${result.message}`);
-      const jobs = await this.api.forestJobs();
-      this.jobDetails.set(jobs.jobDetails); this.jobRuns.set(jobs.latestRuns);
-    } catch (error) { this.error.set(apiMessage(error)); }
-    finally { this.runningJob.set(null); }
+      await this.pollJobs();
+    } catch (error) { if (!this.destroyed) this.error.set(apiMessage(error)); }
+    finally { if (!this.destroyed) this.runningJob.set(null); }
   }
   jobRun(job: string) { return this.jobRuns().find(run => run.job === job) ?? null; }
   private async save(action: () => Promise<string>) {

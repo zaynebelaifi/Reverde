@@ -2,13 +2,16 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ForestApi, apiMessage } from '../../../shared/forest-api';
+import { AuthSession } from '../../../shared/auth-session';
+import { LoginPanel } from '../../../shared/login-panel';
 import { BiodiversityObservation, ForestSpecies, ForestZone, Species } from '../../../shared/forest-model';
 
 type ForestSection = 'zones' | 'species' | 'observations';
-@Component({ selector: 'app-field-forest', standalone: true, imports: [CommonModule, FormsModule],
+@Component({ selector: 'app-field-forest', standalone: true, imports: [CommonModule, FormsModule, LoginPanel],
   templateUrl: './field-forest.html', styleUrl: './field-forest.css' })
 export class FieldForest implements OnInit {
   private readonly api = inject(ForestApi);
+  readonly auth = inject(AuthSession);
   readonly section = signal<ForestSection>('zones');
   readonly loading = signal(false); readonly saving = signal(false);
   readonly error = signal(''); readonly notice = signal('');
@@ -25,7 +28,8 @@ export class FieldForest implements OnInit {
   async refresh() {
     this.loading.set(true); this.error.set('');
     try {
-      const [zones, species, observations] = await Promise.all([this.api.zones(), this.api.species(), this.api.observations()]);
+      const [zones, species, observations] = await Promise.all([this.api.zones(),
+        this.auth.user() ? this.api.species() : Promise.resolve([]), this.auth.user() ? this.api.observations() : Promise.resolve([])]);
       this.zones.set(zones); this.species.set(species); this.observations.set(observations);
       if (!zones.some(item => item.id === this.selectedZoneId())) this.selectedZoneId.set(zones[0]?.id ?? null);
       if (!this.observationForm.forestZoneId) this.observationForm.forestZoneId = zones[0]?.id ?? null;
@@ -34,7 +38,7 @@ export class FieldForest implements OnInit {
     } catch (error) { this.error.set(apiMessage(error)); } finally { this.loading.set(false); }
   }
   async selectZone(id: number) { this.selectedZoneId.set(id); await this.loadZoneSpecies(); }
-  private async loadZoneSpecies() { const id = this.selectedZoneId(); if (!id) { this.zoneSpecies.set([]); return; } try { this.zoneSpecies.set(await this.api.zoneSpecies(id)); } catch (error) { this.error.set(apiMessage(error)); } }
+  private async loadZoneSpecies() { const id = this.selectedZoneId(); if (!id || !this.auth.user()) { this.zoneSpecies.set([]); return; } try { this.zoneSpecies.set(await this.api.zoneSpecies(id)); } catch (error) { this.error.set(apiMessage(error)); } }
   async createZone() { await this.save(async () => { const saved = await this.api.createZone({ ...this.zoneForm }); Object.assign(this.zoneForm, {name:'',governorate:'',latitude:null,longitude:null}); this.selectedZoneId.set(saved.id); return `${saved.name} added.`; }); }
   async createSpecies() { await this.save(async () => { const saved = await this.api.createSpecies({ ...this.speciesForm }); Object.assign(this.speciesForm,{commonName:'',scientificName:'',type:'Tree'}); return `${saved.commonName} added.`; }); }
   async linkSpecies() { const zoneId=this.selectedZoneId(),speciesId=this.linkSpeciesId;if(!zoneId||!speciesId)return; await this.save(async()=>{await this.api.addSpeciesToZone(zoneId,speciesId);this.linkSpeciesId=null;await this.loadZoneSpecies();return 'Species linked to this zone.';}); }

@@ -1,16 +1,17 @@
-import { AfterViewInit, Component, ElementRef, Input, OnChanges, OnInit, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
+import { AfterViewInit, OnDestroy, Component, ElementRef, inject, Input, OnChanges, OnInit, SimpleChanges, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import * as L from 'leaflet';
-import { ForestZone, Species } from '../../../shared/forest-model';
+import { ForestZone } from '../../../shared/forest-model';
+import { GatewayApi } from '../../../shared/api';
 import { forestMapHash, parseForestMapHash } from './forest-map-state';
+import { FireHotspot, currentHotspots, isTestHotspot } from './forest-map-data';
 
 type Metric = 'biodiversityScore' | 'forestCoverPct' | 'observationCount' | 'protectedAreaPct' | 'treeCoverLossHa' | 'speciesRichness' | 'threatenedSpeciesCount' | 'firePressure' | 'speciesAtRisk';
 type Point = { x: number; y: number };
 type Boundary = { properties: { gouv_fr?: string; gouv_ar?: string; name?: string }; geometry: { type: string; coordinates: number[][][] | number[][][][] } };
 type Feature = { id: string; properties: { governorate: string; biodiversityScore: number | null; forestCoverPct: number | null; observationCount: number; protectedAreaPct?: number | null; treeCoverLossHa?: number | null; speciesRichness?: number | null; threatenedSpeciesCount?: number | null; firePressure?: number | null; speciesAtRisk?: number | null; source: string }; geometry: { coordinates: number[][][] } };
 type LiveSpecies = { key: string | number; scientificName: string; commonName?: string; latitude?: number; longitude?: number; license?: string; source: string; category: string };
-type FireHotspot = { sourceId: string; detectedAt: string; latitude: number; longitude: number; confidence: string | null; satellite: string | null; brightness: number | null; frp: number | null; dayNight: string | null; source: string };
-type CellDetail = { h3Index: string; governorate: string; delegation: string | null; forestCoverPct: number | null; biodiversityScore: number | null; protectedAreaPct: number | null; treeCoverLossHa: number | null; speciesRichness: number | null; threatenedSpeciesCount: number | null; firePressure: number | null; speciesAtRisk: number | null; observationCount: number; source: string; sourceId: string };
+type CellDetail = { h3Index: string; governorate: string; delegation: string | null; forestCoverPct: number | null; biodiversityScore: number | null; protectedAreaPct: number | null; treeCoverLossHa: number | null; speciesRichness: number | null; threatenedSpeciesCount: number | null; firePressure: number | null; speciesAtRisk: number | null; observationCount: number; source: string; sourceId: string; metricMetadata?: Record<string, { dataset: string; method: string; period?: string; sampleGrid?: number }> };
 export type MapFocus = { kind: 'forest' | 'species' | 'observation'; name: string; emoji: string; latitude: number; longitude: number };
 
 type ForestSpot = {
@@ -29,15 +30,9 @@ const FOREST_SPOTS: ForestSpot[] = [
   { id:'bulla-regia', name:'Bulla Regia woodland', governorate:'Jendouba', latitude:36.5529350, longitude:8.7727827, kind:'Woodland', description:'Woodland and rural landscape near the Bulla Regia archaeological area.', source:'OpenStreetMap' }
 ];
 
-const DEFAULT_API = 'http://localhost:8081';
-const apiBase = () => {
-  const runtime = (globalThis as { __REVERDE_FOREST_API__?: string }).__REVERDE_FOREST_API__;
-  const build = (import.meta as ImportMeta & { env?: { VITE_API_BASE?: string } }).env?.VITE_API_BASE;
-  return runtime ?? build ?? DEFAULT_API;
-};
 
 @Component({ selector: 'app-forest-map', standalone: true, imports: [CommonModule], templateUrl: './forest-map.html', styleUrl: './forest-map.css', styles: ['.leaflet-map{position:absolute;inset:0;z-index:0}.map-stage>svg{display:none}.leaflet-container{font:11px "DM Sans",sans-serif;background:#dcebe1}.forest-focus-marker{border:0;background:transparent}.forest-focus-marker span{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#fff7d7;border:2px solid #fff;box-shadow:0 8px 24px #173d29aa;font-size:22px}.leaflet-popup-content-wrapper{border-radius:12px}.leaflet-popup-content{margin:10px 12px;font:11px "DM Sans",sans-serif}.leaflet-popup-content strong{display:block;margin-bottom:3px;color:#214d35}'] })
-export class ForestMap implements OnInit, AfterViewInit, OnChanges {
+export class ForestMap implements OnInit, AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('leafletMap') private leafletMap?: ElementRef<HTMLDivElement>;
   @Input() zones: ForestZone[] = [];
   @Input() focus: MapFocus | null = null;
@@ -70,73 +65,112 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
     return Array.from(counts.entries()).map(([category, count]) => ({ category, count, emoji: this.categoryEmoji(category) }));
   });
   readonly fireHotspots = signal<FireHotspot[]>([]);
-  readonly fireAlertCount = signal(0);
+  readonly showTestFires = signal(false);
+  readonly realFires = computed(() => this.fireHotspots().filter(item => !isTestHotspot(item)));
+  readonly testFires = computed(() => this.fireHotspots().filter(isTestHotspot));
+  readonly fireAlertCount = computed(() => this.realFires().length);
+  readonly visibleFires = computed(() => this.showTestFires() ? [...this.realFires(), ...this.testFires()] : this.realFires());
+  readonly primaryFire = computed(() => this.realFires()[0] ?? (this.showTestFires() ? this.testFires()[0] : undefined));
+  readonly metricHasData = computed(() => this.features().some(item => item.properties[this.metric()] != null));
   readonly fireAlertsVisible = signal(true);
   readonly selectedFire = signal<FireHotspot | null>(null);
-  readonly fireStatus = signal<'live' | 'empty' | 'unavailable'>('unavailable');
+  readonly fireStatus = signal<'loading' | 'live' | 'empty' | 'unavailable'>('loading');
   private map?: L.Map;
   private mapLayer = L.layerGroup();
   private tileLayer?: L.TileLayer;
   private focusMarker?: L.Marker;
 
+  private readonly gateway = inject(GatewayApi);
+  private apiBase() { return `${this.gateway.base()}/forests`; }
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private selectionFrame?: number;
+  private pendingSelection?: string;
+  private destroyed = false;
+  private loadVersion = 0;
+  private feedVersion = 0;
+  private requests = new Set<AbortController>();
+  private resizeObserver?: ResizeObserver;
+  private refreshTimer?: ReturnType<typeof setInterval>;
+  private readonly hashListener = () => {
+    if (!/^#\/?forests(?:\?|$)/.test(location.hash)) return;
+    this.restoreHash(); void this.load(false);
+  };
+
   ngOnInit() {
     this.restoreHash();
     void this.load();
-    globalThis.addEventListener('hashchange', () => { this.restoreHash(); void this.load(); });
+    globalThis.addEventListener('hashchange', this.hashListener);
+    this.refreshTimer = setInterval(() => { void this.refreshFeeds(); }, 60000);
   }
   ngAfterViewInit() {
     if (!this.leafletMap) return;
-    this.map = L.map(this.leafletMap.nativeElement, { zoomControl: true })
+    this.map = L.map(this.leafletMap.nativeElement, { zoomControl: true, scrollWheelZoom: false, zoomSnap: .25, zoomDelta: .5 })
       .setView([this.view().lat, this.view().lng], this.view().zoom);
     this.map.on('moveend zoomend', () => this.captureView());
+    if (!new URLSearchParams(location.hash.split('?')[1] ?? '').has('v')) {
+      this.map.fitBounds([[30.1, 7.4], [37.7, 11.7]], { padding: [16, 16] });
+    }
     this.setTileLayer();
     this.mapLayer.addTo(this.map); this.syncRealMap();
     this.syncFocus();
+    this.resizeObserver = new ResizeObserver(() => this.map?.invalidateSize({ pan: false }));
+    this.resizeObserver.observe(this.leafletMap.nativeElement);
+  }
+  ngOnDestroy() {
+    this.destroyed = true; this.loadVersion++; this.feedVersion++;
+    globalThis.removeEventListener('hashchange', this.hashListener);
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.resizeObserver?.disconnect();
+    if (this.selectionFrame) cancelAnimationFrame(this.selectionFrame);
+    for (const request of this.requests) request.abort();
+    this.map?.remove(); this.map = undefined;
   }
   ngOnChanges(changes: SimpleChanges) {
     if (changes['zones']) this.syncRealMap();
     if (changes['focus']) this.syncFocus();
   }
 
-  async load() {
-    this.loading.set(true);
+  async load(refreshFeeds = true) {
+    const version = ++this.loadVersion;
+    this.loading.set(true); this.error.set('');
+    if (refreshFeeds) void this.refreshFeeds();
     try {
       const params = new URLSearchParams({ res: '5', metric: this.metric(), percentile: this.percentile(), minLng: '7.4', minLat: '30.1', maxLng: '11.7', maxLat: '37.7' });
-      const areaLevel = this.mode() === 'del' ? 'delegation' : 'governorate';
-      const [mapResult, speciesResult, fireResult] = await Promise.allSettled([
-        this.loadMapData(params, areaLevel),
-        this.loadLiveSpecies(),
-        this.loadFireHotspots()
-      ]);
-      if (mapResult.status === 'fulfilled') {
-        const { map, boundary, fallback } = mapResult.value;
-        this.features.set(map.features ?? []);
-        this.boundaries.set(boundary.features ?? []);
-        this.demoData.set(Boolean(map.demoData));
-        this.publicFallback.set(fallback);
+      const result = await this.loadMapData(params, this.mode() === 'del' ? 'delegation' : 'governorate');
+      if (this.destroyed || version !== this.loadVersion) return;
+      this.features.set(result.map.features ?? []); this.boundaries.set(result.boundary.features ?? []);
+      this.demoData.set(Boolean(result.map.demoData)); this.publicFallback.set(result.fallback);
+      const selectedId = this.pendingSelection ?? parseForestMapHash(location.hash).selected;
+      if (selectedId) {
+        const restored = this.features().find(item => item.id === selectedId);
+        this.selected.set(restored ?? null); this.pendingSelection = undefined;
+        if (restored) void this.loadCellDetail(restored.id);
       }
-      if (speciesResult.status === 'fulfilled') this.liveSpecies.set(speciesResult.value);
-      if (fireResult.status === 'rejected') {
-        this.fireHotspots.set([]);
-        this.fireAlertCount.set(0);
-        this.fireStatus.set('unavailable');
-      }
-      if (mapResult.status === 'rejected' && speciesResult.status === 'rejected') {
-        throw new Error('The map data service is unavailable. Check your connection and try again.');
-      }
-      this.error.set(mapResult.status === 'rejected' && speciesResult.status === 'fulfilled'
-        ? 'Administrative map data is temporarily unavailable. Real GBIF occurrence points remain visible.'
-        : '');
       this.syncRealMap();
-    } catch (e) { this.error.set(e instanceof Error ? e.message : 'Map data unavailable'); }
-    finally { this.loading.set(false); }
+    } catch (error) {
+      if (!this.destroyed && version === this.loadVersion) this.error.set('Map data could not be loaded. Check the Forest connection and retry.');
+    } finally { if (!this.destroyed && version === this.loadVersion) this.loading.set(false); }
+  }
+
+  private async refreshFeeds() {
+    const version = ++this.feedVersion;
+    const [species, fires] = await Promise.allSettled([
+      this.liveSpecies().length ? Promise.resolve(this.liveSpecies()) : this.loadLiveSpecies(), this.loadFireHotspots()
+    ]);
+    if (this.destroyed || version !== this.feedVersion) return;
+    if (species.status === 'fulfilled') this.liveSpecies.set(species.value);
+    if (fires.status === 'fulfilled') {
+      this.fireHotspots.set(currentHotspots(fires.value.records ?? []));
+      this.fireStatus.set(fires.value.status ?? 'empty');
+    } else { this.fireStatus.set('unavailable'); }
+    this.syncRealMap();
   }
 
   private async loadMapData(params: URLSearchParams, areaLevel: string) {
     try {
       const [mapResponse, boundaryResponse] = await Promise.all([
-        this.fetchJson(`${apiBase()}/api/v1/forest/map/hexes?${params}`, 7000),
-        this.fetchJson(`${apiBase()}/api/v1/forest/map/areas?level=${areaLevel}`, 7000)
+        this.fetchJson(`${this.apiBase()}/api/v1/forest/map/hexes?${params}`, 7000),
+        this.fetchJson(`${this.apiBase()}/api/v1/forest/map/areas?level=${areaLevel}`, 7000)
       ]);
       return {
         map: mapResponse as { features?: Feature[]; demoData?: boolean },
@@ -172,7 +206,7 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
     } catch {
       // Fall through to the Forest API when the public GBIF endpoint is unavailable.
     }
-    const body = await this.fetchJson(`${apiBase()}/api/v1/forest/map/live-species?limit=50`, 5000) as { records?: LiveSpecies[] };
+    const body = await this.fetchJson(`${this.apiBase()}/api/v1/forest/map/live-species?limit=50`, 5000) as { records?: LiveSpecies[] };
     return (body.records ?? []).map(species => ({ ...species, category: species.category || 'Other' }));
   }
 
@@ -200,45 +234,63 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
 
   private async fetchJson(url: string, timeoutMs: number): Promise<unknown> {
     const controller = new AbortController();
+    this.requests.add(controller);
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, { signal: controller.signal });
       if (!response.ok) throw new Error(`Map request failed (${response.status})`);
       return await response.json();
     } finally {
-      clearTimeout(timer);
+      clearTimeout(timer); this.requests.delete(controller);
     }
   }
 
-  changeMetric(value: string) { this.metric.set(value as Metric); this.writeHash(); void this.load(); }
-  changePercentile(value: string) { this.percentile.set(value as 'all' | 'top20' | 'top10' | 'top5'); this.writeHash(); void this.load(); }
-  changeMode(value: string) { this.mode.set(value as 'hex' | 'gov' | 'del'); this.writeHash(); void this.load(); }
+  changeMetric(value: string) { this.metric.set(value as Metric); this.writeHash(); void this.load(false); }
+  changePercentile(value: string) { this.percentile.set(value as 'all' | 'top20' | 'top10' | 'top5'); this.writeHash(); void this.load(false); }
+  changeMode(value: string) { this.mode.set(value as 'hex' | 'gov' | 'del'); this.writeHash(); void this.load(false); }
   changeLayer(value: string) { this.layer.set(value as 'terrain' | 'standard' | 'satellite'); this.writeHash(); this.setTileLayer(); }
+  toggleTestFires() { this.showTestFires.update(value => !value); this.syncRealMap(); }
+  metricAvailable(metric: string) { return this.features().some(item => item.properties[metric as Metric] != null); }
+  selectedProvenance() {
+    const metadata = this.selectedDetail()?.metricMetadata;
+    return metadata?.[this.metric()];
+  }
   toggleFireAlerts() { this.fireAlertsVisible.update(value => !value); this.syncRealMap(); }
   toggleForestSpots() { this.forestSpotsVisible.update(value => !value); this.syncRealMap(); }
   select(feature: Feature) {
+    this.pendingSelection = undefined;
     this.selected.set(feature); this.selectedZone.set(null); this.selectedSpecies.set(null);
     this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(feature.id);
-    void this.loadCellDetail(feature.id);
+    this.syncRealMap(); this.revealSelection(); void this.loadCellDetail(feature.id);
   }
-  selectZone(zone: ForestZone) { this.selectedZone.set(zone); this.selected.set(null); this.selectedSpecies.set(null); this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(String(zone.id)); }
-  selectSpecies(species: LiveSpecies) { this.selectedSpecies.set(species); this.selected.set(null); this.selectedZone.set(null); this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(); }
+  selectZone(zone: ForestZone) { this.pendingSelection = undefined; this.selectedZone.set(zone); this.selected.set(null); this.selectedSpecies.set(null); this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(); this.revealSelection(); }
+  selectSpecies(species: LiveSpecies) { this.pendingSelection = undefined; this.selectedSpecies.set(species); this.selected.set(null); this.selectedZone.set(null); this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(); this.revealSelection(); }
   selectForestSpot(spot: ForestSpot) {
+    this.pendingSelection = undefined;
     this.selectedForestSpot.set(spot); this.selected.set(null); this.selectedZone.set(null);
     this.selectedSpecies.set(null); this.selectedDetail.set(null); this.selectedFire.set(null);
+    this.revealSelection();
     this.map?.flyTo([spot.latitude, spot.longitude], Math.max(this.map.getZoom(), 10), { duration: .8 });
   }
   selectFire(hotspot: FireHotspot) {
+    this.pendingSelection = undefined;
     this.selectedFire.set(hotspot); this.selected.set(null); this.selectedZone.set(null);
     this.selectedSpecies.set(null); this.selectedDetail.set(null); this.selectedForestSpot.set(null);
+    this.revealSelection();
     this.map?.flyTo([hotspot.latitude, hotspot.longitude], Math.max(this.map.getZoom(), 10), { duration: .8 });
   }
-  closeSelection() { this.selected.set(null); this.selectedZone.set(null); this.selectedSpecies.set(null); this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(); }
+  closeSelection() { this.pendingSelection = undefined; this.selected.set(null); this.selectedZone.set(null); this.selectedSpecies.set(null); this.selectedDetail.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null); this.writeHash(); this.syncRealMap(); }
+  private revealSelection() {
+    if (this.selectionFrame) cancelAnimationFrame(this.selectionFrame);
+    this.selectionFrame = requestAnimationFrame(() => {
+      if (!this.destroyed) this.host.nativeElement.querySelector('.map-side')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
   confidenceLabel(value: string | null) {
     return value === 'h' ? 'High' : value === 'n' ? 'Nominal' : value === 'l' ? 'Low' : 'Not supplied';
   }
   isTestFire(hotspot: FireHotspot): boolean {
-    return hotspot.source.startsWith('TEST');
+    return isTestHotspot(hotspot);
   }
 
   rings(feature: Boundary) { return feature.geometry.type === 'MultiPolygon'
@@ -250,8 +302,12 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
   focusPoint(): Point | null { return this.focus ? this.project(this.focus.longitude, this.focus.latitude) : null; }
   fill(f: Feature) {
     const value = f.properties[this.metric()];
-    if (value == null || (this.metric() === 'observationCount' && f.properties.observationCount < 10)) return '#aeb9b1';
-    return value > 70 ? '#246b4b' : value > 50 ? '#7ca85a' : '#d69b42';
+    if (value == null) return '#aeb9b1';
+    const values = this.features().map(item => item.properties[this.metric()]).filter((item): item is number => item != null);
+    const low = Math.min(...values), high = Math.max(...values);
+    const position = high === low ? (value === 0 ? 0 : .5) : (value - low) / (high - low);
+    const palette = this.metric() === 'treeCoverLossHa' ? ['#4f8664','#d4ad55','#b94736'] : ['#d69b42','#7ca85a','#246b4b'];
+    return palette[position > .66 ? 2 : position > .33 ? 1 : 0];
   }
 
   private project(lng: number, lat: number): Point {
@@ -261,6 +317,9 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
   }
   private restoreHash() {
     const values = parseForestMapHash(globalThis.location.hash);
+    this.pendingSelection = values.selected;
+    this.selected.set(null); this.selectedDetail.set(null); this.selectedZone.set(null);
+    this.selectedSpecies.set(null); this.selectedFire.set(null); this.selectedForestSpot.set(null);
     if (values.layer === 'terrain' || values.layer === 'standard' || values.layer === 'satellite') this.layer.set(values.layer);
     this.view.set(values.view);
     const metrics = ['biodiversityScore', 'forestCoverPct', 'observationCount', 'protectedAreaPct', 'treeCoverLossHa', 'speciesRichness', 'threatenedSpeciesCount', 'firePressure', 'speciesAtRisk'];
@@ -271,7 +330,9 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
     this.setTileLayer();
     this.syncRealMap();
   }
-  private writeHash(selected = this.selected()?.id) { globalThis.history.replaceState(null, '', forestMapHash({ layer: this.layer(), view: this.view(), metric: this.metric(), mode: this.mode(), percentile: this.percentile(), selected })); }
+  private writeHash(selected = this.selected()?.id ?? this.pendingSelection) {
+    if (this.destroyed || !/^#\/?forests(?:\?|$)/.test(location.hash)) return;
+    globalThis.history.replaceState(null, '', forestMapHash({ layer: this.layer(), view: this.view(), metric: this.metric(), mode: this.mode(), percentile: this.percentile(), selected })); }
   private captureView() {
     if (!this.map) return;
     const center = this.map.getCenter();
@@ -286,8 +347,8 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
         .bindPopup(this.popup(boundary.properties.gouv_fr || boundary.properties.name || 'Administrative area', this.mode() === 'del' ? 'Delegation' : 'Governorate'))
         .addTo(this.mapLayer);
     if (this.mode() === 'hex') for (const feature of this.features())
-      L.polygon(feature.geometry.coordinates[0].map(([lng, lat]) => [lat, lng] as [number, number]), { color: '#315e44', weight: 1, fillColor: this.fill(feature), fillOpacity: .56 })
-        .bindPopup(this.popup(feature.properties.governorate, `Biodiversity: ${feature.properties.biodiversityScore ?? 'insufficient data'}`))
+      L.polygon(feature.geometry.coordinates[0].map(([lng, lat]) => [lat, lng] as [number, number]), { color: this.selected()?.id === feature.id ? '#fff0b0' : '#315e44', weight: this.selected()?.id === feature.id ? 3 : 1, fillColor: this.fill(feature), fillOpacity: .56 })
+        .bindPopup(this.popup(feature.properties.governorate || 'Unassigned area', `${this.metric()}: ${feature.properties[this.metric()] ?? 'insufficient data'}`))
         .on('click', () => this.select(feature))
         .addTo(this.mapLayer);
     for (const zone of this.zones) if (zone.latitude !== null && zone.longitude !== null)
@@ -319,7 +380,7 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
         .on('click', () => this.selectSpecies(species))
         .addTo(this.mapLayer);
     }
-    if (this.fireAlertsVisible()) for (const hotspot of this.fireHotspots()) {
+    if (this.fireAlertsVisible()) for (const hotspot of this.visibleFires()) {
       const icon = L.divIcon({
         className: 'fire-alert-marker',
         html: '<span><i></i><b>🔥</b></span>',
@@ -333,26 +394,15 @@ export class ForestMap implements OnInit, AfterViewInit, OnChanges {
     }
   }
   private async loadFireHotspots() {
-    try {
-      const body = await this.fetchJson(`${apiBase()}/api/v1/forest/map/fire-hotspots?days=2`, 5000) as {
-        status?: 'live' | 'empty' | 'unavailable'; records?: FireHotspot[]
-      };
-      const records = body.records ?? [];
-      this.fireHotspots.set(records);
-      this.fireAlertCount.set(records.length);
-      this.fireStatus.set(body.status ?? (records.length ? 'live' : 'empty'));
-    } catch {
-      throw new Error('Fire hotspot feed unavailable');
-    }
+    return await this.fetchJson(`${this.apiBase()}/api/v1/forest/map/fire-hotspots?days=2`, 8000) as {
+      status?: 'live' | 'empty' | 'unavailable'; records?: FireHotspot[]
+    };
   }
   private async loadCellDetail(h3Index: string) {
     try {
-      const response = await fetch(`${apiBase()}/api/v1/forest/map/cell/${h3Index}`);
-      if (!response.ok) return;
-      this.selectedDetail.set(await response.json() as CellDetail);
-    } catch {
-      this.selectedDetail.set(null);
-    }
+      const detail = await this.fetchJson(`${this.apiBase()}/api/v1/forest/map/cell/${h3Index}`, 8000) as CellDetail;
+      if (!this.destroyed && this.selected()?.id === h3Index) this.selectedDetail.set(detail);
+    } catch { if (!this.destroyed && this.selected()?.id === h3Index) this.selectedDetail.set(null); }
   }
   private popup(title: string, detail: string) {
     const content = document.createElement('div');

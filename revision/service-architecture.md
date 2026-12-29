@@ -30,9 +30,12 @@ Cross-service references are resolved through REST and Eureka.
 
 ## Authentication and roles
 
-- REPORTER: create observations; see approved records and own pending records.
-- OFFICER: review observations and manage Forest zones/species.
-- ADMIN: officer permissions plus ingestion-job controls and account administration.
+- Guest (not signed in): the map only.
+- REPORTER: create observations; see approved records and their own, with status.
+- OFFICER: every Forest feature: review observations, manage zones/species, run ingestion jobs.
+- ADMIN: officer permissions, plus account administration in Keycloak.
+
+See [roles-and-permissions.md](roles-and-permissions.md) for the full table.
 
 The gateway removes client-supplied identity headers and adds verified
 `X-User-Id` and `X-User-Role` values from Keycloak.

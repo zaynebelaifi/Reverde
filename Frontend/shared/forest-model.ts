@@ -15,7 +15,7 @@ export interface BiodiversityObservation {
 export interface ObservationRequest { forestZoneId: number; speciesId: number; observedAt: string; notes: string; }
 
 export interface ForestJobDetail {
-  name: string; schedule: string; enabled: boolean;
+  name: string; schedule: string; enabled: boolean; running?: boolean; available?: boolean; message?: string;
 }
 export interface ForestJobRun {
   job: string; started_at: string; finished_at: string | null; status: string;

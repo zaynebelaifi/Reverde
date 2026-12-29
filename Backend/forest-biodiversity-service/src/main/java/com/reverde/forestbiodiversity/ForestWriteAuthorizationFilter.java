@@ -18,7 +18,8 @@ public class ForestWriteAuthorizationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!isWrite(request) || !isForestWrite(request.getRequestURI())) {
+        boolean protectedWrite = isWrite(request) && isForestWrite(request.getRequestURI());
+        if (!protectedWrite && !isJobOperation(request.getRequestURI())) {
             chain.doFilter(request, response);
             return;
         }
@@ -31,10 +32,6 @@ public class ForestWriteAuthorizationFilter extends OncePerRequestFilter {
         }
         if (isOfficerOperation(request.getRequestURI()) && !"OFFICER".equals(role) && !"ADMIN".equals(role)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "An OFFICER or ADMIN account is required");
-            return;
-        }
-        if (isAdminOperation(request.getRequestURI()) && !"ADMIN".equals(role)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "An ADMIN account is required");
             return;
         }
         chain.doFilter(request, response);
@@ -56,10 +53,11 @@ public class ForestWriteAuthorizationFilter extends OncePerRequestFilter {
         return uri.equals("/api/forest-zones") || uri.startsWith("/api/forest-zones/")
                 || uri.equals("/api/species") || uri.startsWith("/api/species/")
                 || uri.startsWith("/api/biodiversity-observations/")
-                || isAdminOperation(uri);
+                || isJobOperation(uri);
     }
 
-    private boolean isAdminOperation(String uri) {
+    /** Import jobs: OFFICER or ADMIN, for reading their status too. */
+    private boolean isJobOperation(String uri) {
         return uri.equals("/api/v1/forest/admin/jobs") || uri.startsWith("/api/v1/forest/admin/jobs/");
     }
 }
