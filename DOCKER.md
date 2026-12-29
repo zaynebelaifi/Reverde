@@ -29,6 +29,14 @@ npm start
 | Keycloak | http://localhost:8180 |
 | RabbitMQ | http://localhost:15672 |
 
+## Charts (optional)
+
+Prometheus and Grafana show live charts of incident-service on http://localhost:3000:
+
+```powershell
+docker compose --profile monitoring up -d --no-deps prometheus grafana
+```
+
 ## Check and stop
 
 ```powershell
