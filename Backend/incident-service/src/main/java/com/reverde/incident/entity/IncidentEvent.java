@@ -10,7 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** One line of an incident's history. Rows are only ever added, never changed. */
+
 @Entity
 @Table(name = "incident_events")
 public class IncidentEvent {

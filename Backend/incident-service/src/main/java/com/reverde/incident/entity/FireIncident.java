@@ -37,7 +37,7 @@ public class FireIncident {
     @Column(nullable = false, length = 16)
     private IncidentStatus status = IncidentStatus.REPORTED;
 
-    /** Keycloak user id (UUID) of the reporter; null for reports made before login existed. */
+
     @Column(name = "reported_by", length = 64)
     private String reportedBy;
 
