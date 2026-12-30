@@ -223,6 +223,21 @@ class GatewayRoutingTest {
         client.get().uri("/volunteers/hello").exchange().expectStatus().isOk();
     }
 
+    @Test void resourceRoutesNeedALoginButTheirStatusAndDocsDoNot() {
+        client.get().uri("/resources/api/equipment").exchange().expectStatus().isUnauthorized();
+        client.post().uri("/resources/api/resource-allocations").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/resources/api/equipment").header("X-User-Id", "1").header("X-User-Role", "ADMIN")
+            .exchange().expectStatus().isUnauthorized();
+        client.get().uri("/resources/actuator/health").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/resources/api/equipment").header("Authorization", "Bearer " + token("Sami", "REPORTER"))
+            .header("X-User-Role", "ADMIN").exchange().expectStatus().isOk().expectBody()
+            .jsonPath("$.path").isEqualTo("/api/equipment")
+            .jsonPath("$.userId").isEqualTo(USER).jsonPath("$.userRole").isEqualTo("REPORTER");
+        for (String open : List.of("/resources/hello", "/resources/v3/api-docs", "/volunteers/hello", "/volunteers/v3/api-docs")) {
+            client.get().uri(open).exchange().expectStatus().isOk();
+        }
+    }
+
     @Test void analyticsRoutesNeedALoginButTheirStatusAndDocsDoNot() {
         client.get().uri("/analytics/model-info").exchange().expectStatus().isUnauthorized();
         client.post().uri("/analytics/predict/fire-image").exchange().expectStatus().isUnauthorized();

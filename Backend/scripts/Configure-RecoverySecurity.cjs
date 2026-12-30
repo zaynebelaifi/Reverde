@@ -82,9 +82,16 @@ async function main() {
     const re = new RegExp('^' + key + '=.*$', 'm');
     content = re.test(content) ? content.replace(re, line) : content.replace(/\s*$/, '') + '\n' + line + '\n';
     fs.writeFileSync(file, content, { mode: 0o600 });
+    // In Docker this script runs as root while the services run as another user, which must be able to read the file.
+    if (process.getuid && process.getuid() === 0) fs.chmodSync(file, 0o644);
   }
   const app = await findClient('reverde-app');
   if (!app) throw Error('The reverde-app client was not found.');
+  // Cloud deployment (docker-compose.cloud.yml): the public address of the website may use the login page too.
+  const web = (process.env.PUBLIC_WEB_URL || '').replace(/\/+$/, '');
+  if (web && !app.redirectUris.includes(web + '/*')) {
+    await api('PUT', '/clients/' + app.id, { ...app, redirectUris: [...app.redirectUris, web + '/*'] });
+  }
   await audience(app, 'recovery-service');
   await audience(app, 'incident-service');
   await ensureRealmRole('VOLUNTEER', 'Can browse recovery activities and manage their own enrollments.');

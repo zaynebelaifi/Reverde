@@ -2,3 +2,6 @@
 
 # Local Keycloak client credentials
 Backend/*/.env
+
+# Domain and passwords of the cloud server (documentation/deployment.md)
+/.env

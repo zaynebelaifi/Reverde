@@ -17,8 +17,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
-      timeout: 3s
-      retries: 15
+      timeout: 10s
+      retries: 30
+      start_period: 30s
     restart: unless-stopped
 
   resource-db:
@@ -35,8 +36,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U reverde -d resource_db"]
       interval: 5s
-      timeout: 3s
-      retries: 10
+      timeout: 10s
+      retries: 30
+      start_period: 30s
     restart: unless-stopped
 
   fire-risk-db:
@@ -55,8 +57,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fire_risk -d fire_risk_db"]
       interval: 5s
-      timeout: 5s
-      retries: 10
+      timeout: 10s
+      retries: 30
+      start_period: 30s
     restart: unless-stopped
   keycloak:
     # Login for the apps (realm "reverde": roles REPORTER/OFFICER/ADMIN, client reverde-app). Started by
@@ -77,7 +80,7 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q UP <&3"]
       interval: 10s
-      timeout: 5s
+      timeout: 15s
       retries: 30
       start_period: 20s
     restart: unless-stopped
@@ -91,10 +94,13 @@ services:
       - "5672:5672"
       - "15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      timeout: 5s
+      # Wait for RabbitMQ to write its cookie. This command runs as root and creates the file when it is missing: RabbitMQ
+      # could then not read it, and stopped on some starts.
+      test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 30s
       retries: 20
+      start_period: 60s
     restart: unless-stopped
 
 volumes:
