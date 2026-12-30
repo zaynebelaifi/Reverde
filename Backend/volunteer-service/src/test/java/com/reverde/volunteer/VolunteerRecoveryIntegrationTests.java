@@ -207,7 +207,7 @@ class VolunteerRecoveryIntegrationTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].activityId").value(activityId));
         mvc.perform(delete("/api/registrations/me/1").header("X-User-Id", "kc-other").header("X-User-Role", "VOLUNTEER"))
             .andExpect(status().isNotFound());
-        var ownRegistration = registrations.search(null, activityId).get(0);
+        var ownRegistration = registrations.findAll().stream().filter(r -> r.getActivity().getId().equals(activityId)).findFirst().orElseThrow();
         mvc.perform(delete("/api/registrations/me/" + ownRegistration.getId()).header("X-User-Id", "kc-self-1")
                 .header("X-User-Role", "VOLUNTEER"))
             .andExpect(status().isNoContent());

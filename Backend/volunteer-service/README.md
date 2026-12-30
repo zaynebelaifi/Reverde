@@ -20,14 +20,15 @@ All browser/mobile requests go through Gateway prefix `/volunteers`, which route
 |---|---|---|
 | GET, POST | `/api/volunteers/me` | Get or create the signed-in volunteer profile; joining grants the VOLUNTEER Keycloak role |
 | GET, POST | `/api/registrations/me` | List own enrollments / enroll using only an activity id |
-| DELETE | `/api/registrations/me/{id}` | Cancel an enrollment owned by the signed-in volunteer |
-| GET | `/api/activities` | List activities with location, capacity, enrolled and remaining counts |
+| GET, DELETE | `/api/registrations/me/{id}` | Read or cancel an enrollment owned by the signed-in volunteer (404 for someone else's) |
+| GET | `/api/activities` | List activities with location, capacity, enrolled and remaining counts. Filters: `recoveryProjectId`, `search`, `sort` |
 | GET | `/api/activities/{id}` | Read one activity and its current availability |
-| GET, POST | `/api/volunteers` | Officer-only list/create volunteer profiles |
+| GET, POST | `/api/volunteers` | Officer-only list/create volunteer profiles. Filters: `search`, `availability`, `sort` |
 | GET, PUT, DELETE | `/api/volunteers/{id}` | Officer-only profile management |
 | POST, PUT, DELETE | `/api/activities`, `/api/activities/{id}` | Officer-only activity management; project links are checked with recovery-service |
+| GET | `/api/volunteers/export`, `/api/activities/export`, `/api/registrations/export`, `/api/registrations/me/export` | The same lists as a PDF, with the same filters and access rules |
 | GET, POST | `/api/registrations` | Officer-only registration list/create; duplicate or full activity returns 409 |
-| PUT, DELETE | `/api/registrations/{id}` | Officer-only attendance update or registration cancellation |
+| GET, PUT, DELETE | `/api/registrations/{id}` | Officer-only read, attendance update or registration cancellation |
 | GET | `/api/recovery-projects` | Recovery projects received from recovery-service through RabbitMQ |
 
 For example, a volunteer enrolls with `POST http://localhost:18080/volunteers/api/registrations/me` and
@@ -51,7 +52,7 @@ recovery-service is used as it is; nothing was changed in it for this integratio
 - An activity's `recoveryProjectId` is the **UUID** of a `RecoveryProject` in recovery-service, stored without a
   foreign key (another database). It is optional: an activity can be a general forest activity.
 - **Synchronous:** on `POST` and `PUT /api/activities`, volunteer-service calls `GET http://recovery-service/projects/{projectId}`
-  (Eureka, `@LoadBalanced RestClient`, connect 2 s / read 3 s) before saving. 200 → saved (201/200),
+  (**OpenFeign** client `RecoveryServiceApi`, resolved through Eureka, connect 2 s / read 3 s) before saving. 200 → saved (201/200),
   404 → 404 and nothing saved, error or timeout → 503 and nothing saved. Switch: `RECOVERY_VALIDATION_ENABLED` (default `true`).
 - **Asynchronous (RabbitMQ, exchange `reverde.events`):**
   - publishes `VolunteerRegistered` (key `volunteer.registered`) after a registration to an activity linked to a project,
@@ -61,6 +62,16 @@ recovery-service is used as it is; nothing was changed in it for this integratio
 - The officer planner can look up recovery projects synchronously for validation. The volunteer portal reads its project
   list from `/api/recovery-projects`, the local read model updated by the asynchronous `RecoveryProjectCreated` consumer.
   Enrollments and remaining places are read from the volunteer service after each action.
+
+## Errors, metrics and scaling
+
+- Every error, including 401, 403, 404, 405 and 415, is `application/problem+json` (RFC 7807).
+- Swagger declares the `bearerAuth` scheme: paste a Keycloak access token in **Authorize**. `/hello` and
+  `/v3/api-docs` stay public.
+- With Docker, metrics are on the internal port 9085 (`/actuator/prometheus`), including the business gauges
+  `reverde_volunteers`, `reverde_activities` and `reverde_registrations`. See `DOCKER.md` for Prometheus and Grafana.
+- Several copies can run at once: `docker compose up -d --no-deps --scale volunteer-service=2 volunteer-service`.
+  Each copy has its own Eureka id and the Gateway shares the requests between them.
 
 ## Verification
 

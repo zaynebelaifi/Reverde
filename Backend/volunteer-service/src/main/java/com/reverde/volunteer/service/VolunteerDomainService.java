@@ -1,11 +1,16 @@
 package com.reverde.volunteer.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import com.reverde.volunteer.client.KeycloakAdminClient;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import com.reverde.volunteer.client.RecoveryProjectClient;
 import com.reverde.volunteer.domain.Activity;
 import com.reverde.volunteer.domain.Registration;
@@ -21,6 +26,11 @@ import com.reverde.volunteer.repository.VolunteerRepository;
 @Service
 @Transactional
 public class VolunteerDomainService {
+    private static final Map<String, String> VOLUNTEER_SORT = Map.of("id", "id", "name", "name", "email", "email", "availability", "availability");
+    private static final Map<String, String> ACTIVITY_SORT = Map.of("id", "id", "name", "name", "date", "date", "location", "location", "capacity", "capacity");
+    private static final Map<String, String> REGISTRATION_SORT = Map.of("id", "id", "volunteerName", "volunteer.name",
+        "activityName", "activity.name", "activityDate", "activity.date", "attended", "attended");
+    private static final List<String> AVAILABILITIES = List.of("AVAILABLE", "LIMITED", "UNAVAILABLE");
     private final VolunteerRepository volunteers;
     private final ActivityRepository activities;
     private final RegistrationRepository registrations;
@@ -35,7 +45,19 @@ public class VolunteerDomainService {
     }
 
     @Transactional(readOnly = true)
-    public List<VolunteerResponse> volunteers() { return volunteers.findAll().stream().map(this::view).toList(); }
+    public List<VolunteerResponse> volunteers(String search, String availability, String sort) {
+        Specification<Volunteer> spec = Specification.where(null);
+        String text = ListQuery.pattern(search);
+        if (text != null) spec = spec.and((root, q, cb) -> cb.or(cb.like(cb.lower(root.get("name")), text, ListQuery.ESCAPE),
+            cb.like(cb.lower(root.get("email")), text, ListQuery.ESCAPE)));
+        if (availability != null && !availability.isBlank()) {
+            if (!AVAILABILITIES.contains(availability)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "availability must be AVAILABLE, LIMITED, or UNAVAILABLE.");
+            }
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("availability"), availability));
+        }
+        return volunteers.findAll(spec, ListQuery.sort(sort, VOLUNTEER_SORT, Sort.by("id"))).stream().map(this::view).toList();
+    }
     @Transactional(readOnly = true)
     public VolunteerResponse volunteer(Long id) { return view(requireVolunteer(id)); }
     public VolunteerResponse createVolunteer(VolunteerRequest request) {
@@ -77,10 +99,13 @@ public class VolunteerDomainService {
     }
 
     @Transactional(readOnly = true)
-    public List<ActivityResponse> activities(UUID recoveryProjectId) {
-        List<Activity> result = recoveryProjectId == null ? activities.findAllByOrderByDateAscNameAsc()
-            : activities.findByRecoveryProjectIdOrderByDateAsc(recoveryProjectId);
-        return result.stream().map(this::view).toList();
+    public List<ActivityResponse> activities(UUID recoveryProjectId, String search, String sort) {
+        Specification<Activity> spec = Specification.where(null);
+        String text = ListQuery.pattern(search);
+        if (text != null) spec = spec.and((root, q, cb) -> cb.or(cb.like(cb.lower(root.get("name")), text, ListQuery.ESCAPE),
+            cb.like(cb.lower(root.get("location")), text, ListQuery.ESCAPE)));
+        if (recoveryProjectId != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("recoveryProjectId"), recoveryProjectId));
+        return activities.findAll(spec, ListQuery.sort(sort, ACTIVITY_SORT, Sort.by("date", "name"))).stream().map(this::view).toList();
     }
     @Transactional(readOnly = true)
     public ActivityResponse activity(Long id) { return view(requireActivity(id)); }
@@ -106,17 +131,29 @@ public class VolunteerDomainService {
     }
 
     @Transactional(readOnly = true)
-    public List<RegistrationResponse> registrations(Long volunteerId, Long activityId) {
+    public List<RegistrationResponse> registrations(Long volunteerId, Long activityId, Boolean attended, String search, String sort) {
         if (volunteerId != null) requireVolunteer(volunteerId);
         if (activityId != null) requireActivity(activityId);
-        return registrations.search(volunteerId, activityId).stream().map(this::view).toList();
+        Specification<Registration> spec = Specification.where(null);
+        String text = ListQuery.pattern(search);
+        if (text != null) spec = spec.and((root, q, cb) -> cb.or(cb.like(cb.lower(root.get("volunteer").get("name")), text, ListQuery.ESCAPE),
+            cb.like(cb.lower(root.get("activity").get("name")), text, ListQuery.ESCAPE)));
+        if (volunteerId != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("volunteer").get("id"), volunteerId));
+        if (activityId != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("activity").get("id"), activityId));
+        if (attended != null) spec = spec.and((root, q, cb) -> cb.equal(root.get("attended"), attended));
+        return registrations.findAll(spec, ListQuery.sort(sort, REGISTRATION_SORT, Sort.by(Sort.Direction.DESC, "id"))).stream()
+            .map(this::view).toList();
     }
     @Transactional(readOnly = true)
     public List<RegistrationResponse> registrationsForSubject(String subject) {
         Volunteer volunteer = volunteers.findByKeycloakSubject(subject)
             .orElseThrow(() -> new DomainNotFoundException("Your volunteer profile was not found."));
-        return registrations.search(volunteer.getId(), null).stream().map(this::view).toList();
+        return registrations(volunteer.getId(), null, null, null, null);
     }
+    @Transactional(readOnly = true)
+    public RegistrationResponse registration(Long id) { return view(requireRegistration(id)); }
+    @Transactional(readOnly = true)
+    public RegistrationResponse ownRegistration(String subject, Long id) { return view(requireOwnRegistration(subject, id)); }
     public RegistrationResponse register(RegistrationRequest request) {
         Volunteer volunteer = requireVolunteer(request.volunteerId());
         Activity activity = activities.findByIdForUpdate(request.activityId()).orElseThrow(() -> new DomainNotFoundException("Activity " + request.activityId() + " was not found."));
@@ -137,11 +174,7 @@ public class VolunteerDomainService {
         return register(new RegistrationRequest(volunteer.getId(), activityId));
     }
     public void cancelOwnRegistration(String subject, Long registrationId) {
-        Registration registration = requireRegistration(registrationId);
-        if (!subject.equals(registration.getVolunteer().getKeycloakSubject())) {
-            throw new DomainNotFoundException("Your registration was not found.");
-        }
-        registrations.delete(registration);
+        registrations.delete(requireOwnRegistration(subject, registrationId));
     }
     public RegistrationResponse updateRegistration(Long id, RegistrationUpdate request) {
         Registration registration = requireRegistration(id); registration.setAttended(request.attended()); return view(registration);
@@ -152,6 +185,11 @@ public class VolunteerDomainService {
     private Activity requireActivity(Long id) { return activities.findById(id).orElseThrow(() -> new DomainNotFoundException("Activity " + id + " was not found.")); }
     private Activity lockActivity(Long id) { return activities.findByIdForUpdate(id).orElseThrow(() -> new DomainNotFoundException("Activity " + id + " was not found.")); }
     private Registration requireRegistration(Long id) { return registrations.findById(id).orElseThrow(() -> new DomainNotFoundException("Registration " + id + " was not found.")); }
+    /** Someone else's registration answers 404 too, so its existence is not revealed. */
+    private Registration requireOwnRegistration(String subject, Long id) {
+        return registrations.findById(id).filter(r -> subject.equals(r.getVolunteer().getKeycloakSubject()))
+            .orElseThrow(() -> new DomainNotFoundException("Your registration was not found."));
+    }
     private VolunteerResponse view(Volunteer v) { return new VolunteerResponse(v.getId(), v.getName(), v.getEmail(), v.getAvailability()); }
     private ActivityResponse view(Activity a) {
         long enrolled = registrations.countByActivity_Id(a.getId());
