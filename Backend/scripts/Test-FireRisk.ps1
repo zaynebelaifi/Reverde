@@ -7,21 +7,26 @@
 # scripted logins, so copy a token from the browser: sign in at http://localhost:4200, open the browser developer
 # tools > Application > Storage, find the key "reverde.session" and copy the value of "accessToken" (it expires
 # after a few minutes). Use an account with the role you want to test.
+# The gateway now needs a login to create forest zones and to reach Analytics, so this script talks to Biodiversity
+# (with the headers the gateway would send after a login, as an ADMIN) and to Analytics directly on their own ports.
 # Usage: ./Test-FireRisk.ps1 [-PortOffset 0] [-ReporterToken <t>] [-OfficerToken <t>] [-AdminToken <t>]
 param([int]$PortOffset=0,[string]$ReporterToken='',[string]$OfficerToken='',[string]$AdminToken='')
 $ErrorActionPreference='Stop'
 $gateway="http://localhost:$((18080+$PortOffset))"
 $service="http://localhost:$((8082+$PortOffset))"
+$biodiversity="http://localhost:$((8081+$PortOffset))"
+$analytics="http://localhost:$((8090+$PortOffset))"
+$asAdmin=@{'X-User-Id'='smoke-test';'X-User-Role'='ADMIN'}
 $results=New-Object System.Collections.Generic.List[object]
 function Add-Result($name,$ok,$details){$results.Add([pscustomobject]@{Check=$name;Status=$(if($ok){'PASS'}else{'FAIL'});Details=$details})}
 function Get-StatusCode($script){
   try{& $script|Out-Null;return 200}catch{
     if($_.Exception.Response){return [int]$_.Exception.Response.StatusCode}else{return -1}}
 }
-function Send($method,$uri,$body,$token){
+function Send($method,$uri,$body,$token,$headers){
   $p=@{Method=$method;Uri=$uri;TimeoutSec=15;ContentType='application/json'}
   if($null -ne $body){$p.Body=($body|ConvertTo-Json -Depth 5)}
-  if($token){$p.Headers=@{Authorization="Bearer $token"}}
+  if($headers){$p.Headers=$headers}elseif($token){$p.Headers=@{Authorization="Bearer $token"}}
   Invoke-RestMethod @p
 }
 $now=(Get-Date).ToUniversalTime()
@@ -33,8 +38,8 @@ $zone=$null;$emptyZone=$null;$weather=$null;$calc=$null;$manual=$null;$viaGatewa
 function Weather($zoneId,$temp,$humidity,$wind,$rain,$at){@{forestZoneId=$zoneId;temperatureCelsius=$temp;humidityPercent=$humidity;windSpeedKph=$wind;rainfallMm=$rain;recordedAt=$at}}
 try{
   # ---- Part 1: as another service (direct, no user headers)
-  $zone=Send POST "$gateway/forests/api/forest-zones" @{name="Smoke test $suffix";governorate='Jendouba';latitude=36.8;longitude=8.7} $null
-  $emptyZone=Send POST "$gateway/forests/api/forest-zones" @{name="Smoke empty $suffix";governorate='Bizerte';latitude=37.2;longitude=9.8} $null
+  $zone=Send POST "$biodiversity/api/forest-zones" @{name="Smoke test $suffix";governorate='Jendouba';latitude=36.8;longitude=8.7} $null $asAdmin
+  $emptyZone=Send POST "$biodiversity/api/forest-zones" @{name="Smoke empty $suffix";governorate='Bizerte';latitude=37.2;longitude=9.8} $null $asAdmin
   Add-Result 'Biodiversity zone created' ($zone.id -gt 0) "zone $($zone.id)"
 
   $weather=Send POST "$service/weather-records" (Weather $zone.id 38.5 22 35 0 $past) $null
@@ -42,7 +47,7 @@ try{
   $code=Get-StatusCode { Send POST "$service/weather-records" (Weather 999999 20 50 10 0 $past) $null }
   Add-Result 'C16 unknown zone rejected with 404' ($code -eq 404) "HTTP $code"
 
-  $prediction=Send POST "$gateway/analytics/predict/fire-risk" @{forestZoneId=$zone.id;latitude=36.8;longitude=8.7;temperatureCelsius=38.5;humidityPercent=22;windSpeedKph=35;rainfallMm=0;recordedAt=$past} $null
+  $prediction=Send POST "$analytics/predict/fire-risk" @{forestZoneId=$zone.id;latitude=36.8;longitude=8.7;temperatureCelsius=38.5;humidityPercent=22;windSpeedKph=35;rainfallMm=0;recordedAt=$past} $null
   Add-Result 'C17 Analytics prediction' ($prediction.riskScore -eq 81 -and $prediction.riskLevel -eq 'VERY_HIGH') "score $($prediction.riskScore), $($prediction.riskLevel), $($prediction.modelVersion)"
   $calc=Send POST "$service/risk-assessments/calculate" @{weatherRecordId=$weather.id} $null
   Add-Result 'C17 Fire Risk used Analytics' ($calc.source -eq 'ANALYTICS' -and $calc.assessment.riskScore -eq 81) "source $($calc.source), score $($calc.assessment.riskScore), level $($calc.assessment.riskLevel)"
@@ -106,8 +111,8 @@ try{
   if($calc){try{Send DELETE "$service/risk-assessments/$($calc.assessment.id)" $null $null|Out-Null}catch{}}
   if($viaGateway){try{Send DELETE "$service/weather-records/$($viaGateway.id)" $null $null|Out-Null}catch{}}
   if($weather){try{Send DELETE "$service/weather-records/$($weather.id)" $null $null|Out-Null}catch{}}
-  if($zone){try{Send DELETE "$gateway/forests/api/forest-zones/$($zone.id)" $null $null|Out-Null}catch{}}
-  if($emptyZone){try{Send DELETE "$gateway/forests/api/forest-zones/$($emptyZone.id)" $null $null|Out-Null}catch{}}
+  if($zone){try{Send DELETE "$biodiversity/api/forest-zones/$($zone.id)" $null $null $asAdmin|Out-Null}catch{}}
+  if($emptyZone){try{Send DELETE "$biodiversity/api/forest-zones/$($emptyZone.id)" $null $null $asAdmin|Out-Null}catch{}}
 }
 $results|Format-Table -AutoSize -Wrap
 if(@($results|Where-Object Status -eq 'FAIL').Count){exit 1}
