@@ -1,0 +1,102 @@
+name: Fire Risk service
+
+on:
+  push:
+    paths:
+      - Backend/fire-risk-service/**
+      - Frontend/shared/fire-risk-*.ts
+      - Frontend/web.APP/src/fire-risk/**
+      - Frontend/mobile.APP/src/fire-risk/**
+      - .github/workflows/fire-risk-service.yml
+  pull_request:
+    paths:
+      - Backend/fire-risk-service/**
+      - Frontend/shared/fire-risk-*.ts
+      - Frontend/web.APP/src/fire-risk/**
+      - Frontend/mobile.APP/src/fire-risk/**
+      - .github/workflows/fire-risk-service.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Backend/fire-risk-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: Backend/fire-risk-service/pom.xml
+      # The unit tests use an in-memory database, so no PostgreSQL is needed here.
+      - name: Run the tests
+        run: mvn -B test
+      - name: Save the test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fire-risk-test-reports
+          path: Backend/fire-risk-service/target/surefire-reports
+          retention-days: 7
+
+  frontend:
+    name: Fire Risk pages (web and mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Run the tests
+        run: npm test
+      - name: Build the web app
+        run: npx ng build web.APP --configuration development
+      - name: Build the mobile app
+        run: npx ng build mobile.APP --configuration development
+
+  docker:
+    name: Docker image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t fire-risk-service Backend/fire-risk-service
+      - name: Start it with PostgreSQL
+        run: |
+          docker network create ci
+          docker run -d --name db --network ci \
+            -e POSTGRES_DB=fire_risk_db -e POSTGRES_USER=fire_risk -e POSTGRES_PASSWORD=ci-only \
+            --health-cmd "pg_isready -h 127.0.0.1 -U fire_risk -d fire_risk_db" --health-interval 2s postgres:16-alpine
+          timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" db)" = healthy ]; do sleep 2; done'
+          docker run -d --name fire-risk --network ci -p 8082:8082 \
+            -e DB_URL=jdbc:postgresql://db:5432/fire_risk_db -e DB_USERNAME=fire_risk -e DB_PASSWORD=ci-only \
+            -e EUREKA_CLIENT_ENABLED=false fire-risk-service
+      - name: Check that it answers
+        run: |
+          timeout 90 sh -c 'until curl -fsS http://localhost:8082/hello; do sleep 3; done'
+          # Reading is open to every caller.
+          curl -fsS http://localhost:8082/risk-assessments
+          # A reporter cannot enter weather data, and an officer cannot change thresholds.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-User-Id: ci' -H 'X-User-Role: REPORTER' -d '{}' http://localhost:8082/weather-records)" = 403
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H 'X-User-Id: ci' -H 'X-User-Role: OFFICER' -d '{}' http://localhost:8082/risk-thresholds)" = 403
+      - name: Show the logs if it failed
+        if: failure()
+        run: docker logs fire-risk
