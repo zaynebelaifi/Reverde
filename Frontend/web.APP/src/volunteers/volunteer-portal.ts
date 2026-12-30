@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthSession, ROLE_LABELS } from '../../../shared/auth-session';
 import { LoginPanel } from '../../../shared/login-panel';
 import { VolunteerApi, apiMessage } from '../../../shared/volunteer-api';
-import { Activity, Availability, RecoveryProjectNotice, Registration, Volunteer } from '../../../shared/volunteer-model';
+import { Activity, Availability, RecoveryProjectNotice, Registration, SORT_OPTIONS, Volunteer } from '../../../shared/volunteer-model';
 
 @Component({
   selector: 'app-volunteer-portal', standalone: true, imports: [CommonModule, FormsModule, LoginPanel],
@@ -22,6 +22,11 @@ export class VolunteerPortal implements OnInit {
   readonly projects = signal<RecoveryProjectNotice[]>([]);
   readonly activities = signal<Activity[]>([]);
   readonly registrations = signal<Registration[]>([]);
+  readonly sortOptions = SORT_OPTIONS.activities;
+  readonly search = signal('');
+  readonly exporting = signal(false);
+  sort = 'date,asc';
+  private searchTimer?: ReturnType<typeof setTimeout>;
   readonly profile = signal<Volunteer | null>(null);
   readonly availabilityOptions: Availability[] = ['AVAILABLE', 'LIMITED', 'UNAVAILABLE'];
   readonly availability = signal<Availability>('AVAILABLE');
@@ -34,7 +39,7 @@ export class VolunteerPortal implements OnInit {
     this.loading.set(true); this.error.set(''); this.notice.set('');
     try {
       const [profile, projects, activities, registrations] = await Promise.all([
-        this.api.myVolunteer(), this.api.projectNotices(), this.api.activities(), this.api.myRegistrations()
+        this.api.myVolunteer(), this.api.projectNotices(), this.api.activities({ search: this.search(), sort: this.sort }), this.api.myRegistrations()
       ]);
       this.profile.set(profile); this.projects.set(projects); this.activities.set(activities); this.registrations.set(registrations);
     } catch (error) { this.error.set(apiMessage(error)); }
@@ -50,6 +55,21 @@ export class VolunteerPortal implements OnInit {
     finally { this.joining.set(false); }
   }
 
+  typed(value: string) { this.search.set(value); clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.findActivities(), 300); }
+  async findActivities() {
+    const search = this.search();
+    try {
+      const found = await this.api.activities({ search, sort: this.sort });
+      if (search === this.search()) this.activities.set(found);
+    } catch (error) { this.error.set(apiMessage(error)); }
+  }
+  /** While searching, projects without a matching activity are hidden. */
+  shownProjects() { return this.search().trim() ? this.projects().filter(project => this.activitiesFor(project.id).length) : this.projects(); }
+  async exportPdf() {
+    this.exporting.set(true); this.error.set('');
+    try { await this.api.exportMyRegistrations(); } catch (error) { this.error.set(apiMessage(error)); }
+    finally { this.exporting.set(false); }
+  }
   activitiesFor(projectId: string) { return this.activities().filter(item => item.recoveryProjectId === projectId); }
   generalActivities() { return this.activities().filter(item => item.recoveryProjectId === null); }
   enrollment(activityId: number) { return this.registrations().find(item => item.activityId === activityId) ?? null; }

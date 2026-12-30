@@ -17,3 +17,21 @@ export function projectName(id: string | null | undefined, projects: Pick<Recove
   if (!id) return 'General forest activity';
   return projects.find(project => project.id === id)?.name ?? `Project ${id.slice(0, 8)}…`;
 }
+
+// ---- search, sort and PDF of the lists (same parameters for the list and its /export)
+export type VolunteerListKind = 'volunteers' | 'activities' | 'registrations';
+export interface VolunteerQuery { search?: string; availability?: string; sort?: string; }
+export interface ActivityQuery { search?: string; recoveryProjectId?: string; sort?: string; }
+export interface RegistrationQuery { search?: string; attended?: string; sort?: string; }
+/** choice is the select next to the search: availability, recovery project, or attendance ('true' / 'false'). */
+export interface ListFilter { search: string; choice: string; sort: string; }
+
+export const DEFAULT_SORT: Record<VolunteerListKind, string> = { volunteers: 'name,asc', activities: 'date,asc', registrations: 'id,desc' };
+export const SORT_OPTIONS: Record<VolunteerListKind, { value: string; label: string }[]> = {
+  volunteers: [{ value: 'name,asc', label: 'Name A–Z' }, { value: 'name,desc', label: 'Name Z–A' }, { value: 'availability,asc', label: 'Availability' }, { value: 'id,desc', label: 'Newest' }],
+  activities: [{ value: 'date,asc', label: 'Earliest date' }, { value: 'date,desc', label: 'Latest date' }, { value: 'name,asc', label: 'Name A–Z' }, { value: 'capacity,desc', label: 'Most places' }],
+  registrations: [{ value: 'id,desc', label: 'Newest' }, { value: 'volunteerName,asc', label: 'Volunteer A–Z' }, { value: 'activityName,asc', label: 'Activity A–Z' }, { value: 'activityDate,asc', label: 'Activity date' }]
+};
+export function volunteerQuery(f: ListFilter): VolunteerQuery { return { search: f.search, availability: f.choice, sort: f.sort }; }
+export function activityQuery(f: ListFilter): ActivityQuery { return { search: f.search, recoveryProjectId: f.choice, sort: f.sort }; }
+export function registrationQuery(f: ListFilter): RegistrationQuery { return { search: f.search, attended: f.choice, sort: f.sort }; }

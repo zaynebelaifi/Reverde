@@ -25,7 +25,7 @@
     @if (notice()) {<div class="vp-notice" role="status">{{notice()}}</div>}
     @if (loading() && !profile()) {<div class="vp-empty">Loading your activities…</div>} @else {
       <section class="vp-panel vp-my-enrollments">
-        <div class="vp-panel-head"><div><div class="eyebrow">YOUR PLAN</div><h2>My enrollments</h2></div><span class="vp-count">{{registrations().length}} registered</span></div>
+        <div class="vp-panel-head"><div><div class="eyebrow">YOUR PLAN</div><h2>My enrollments</h2></div><div class="vp-tools"><span class="vp-count">{{registrations().length}} registered</span><button class="secondary" (click)="exportPdf()" [disabled]="exporting()">{{exporting() ? 'Preparing…' : '⭳ Export PDF'}}</button></div></div>
         @if (registrations().length) {<div class="vp-enrollment-list">@for (item of registrations(); track item.id) {
           <article class="vp-enrollment"><div class="vp-enrollment-copy"><strong>{{item.activityName}}</strong><span>{{item.activityDate | date:'EEEE, MMMM d, y'}} · {{item.recoveryProjectId ? 'Recovery project activity' : 'General activity'}}</span></div>
             <span class="vp-status" [class.attended]="item.attended">{{item.attended ? 'Attended' : 'Enrolled'}}</span>
@@ -34,9 +34,12 @@
         }</div>} @else {<p class="vp-empty-inline">You haven’t enrolled in an activity yet.</p>}
       </section>
 
+      <div class="vp-tools"><input type="search" placeholder="Search activities by name or location" aria-label="Search activities" [ngModel]="search()" (ngModelChange)="typed($event)">
+        <select aria-label="Sort activities" [(ngModel)]="sort" (ngModelChange)="findActivities()">@for (option of sortOptions; track option.value) {<option [value]="option.value">{{option.label}}</option>}</select></div>
+
       <section class="vp-section" aria-labelledby="projects-title">
         <div class="vp-section-head"><div><div class="eyebrow">RECOVERY WORK</div><h2 id="projects-title">Available projects</h2><p>Projects appear here after the recovery service announces them to Volunteer Coordination.</p></div><span class="vp-count">{{projects().length}} projects</span></div>
-        @if (projects().length) {<div class="vp-project-grid">@for (project of projects(); track project.id) {
+        @if (shownProjects().length) {<div class="vp-project-grid">@for (project of shownProjects(); track project.id) {
           <article class="vp-project-card"><header><div><span class="eyebrow">RECOVERY PROJECT</span><h3>{{project.name}}</h3></div><span class="vp-project-mark">↟</span></header>
             @if (project.incidentId) {<p class="vp-project-meta">Linked incident · {{project.incidentId}}</p>}
             <p class="vp-project-meta">Added {{project.announcedAt | date:'mediumDate'}}</p>
@@ -48,7 +51,7 @@
               </article>
             } @empty {<p class="vp-empty-inline">No activities have been scheduled for this project yet.</p>}</div>
           </article>
-        }</div>} @else {<div class="vp-empty">No recovery project announcements have arrived yet. Use Refresh to check again.</div>}
+        }</div>} @else if (projects().length) {<div class="vp-empty">No project activity matches this search.</div>} @else {<div class="vp-empty">No recovery project announcements have arrived yet. Use Refresh to check again.</div>}
       </section>
 
       @if (generalActivities().length) {<section class="vp-section"><div class="vp-section-head"><div><div class="eyebrow">OPEN FIELDWORK</div><h2>Other activities</h2></div></div><div class="vp-project-grid">@for (item of generalActivities(); track item.id) {

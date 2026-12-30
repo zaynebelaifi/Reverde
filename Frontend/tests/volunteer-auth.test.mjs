@@ -18,3 +18,7 @@ test('volunteer gateway requests carry the access token', () => {
   assert.equal(TOKEN_PATHS.test('/volunteers/api/activities'), true);
   assert.equal(TOKEN_PATHS.test('/volunteers/hello'), true);
 });
+
+test('resource gateway requests carry the access token', () => {
+  assert.equal(TOKEN_PATHS.test('/resources/api/equipment'), true);
+});

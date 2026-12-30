@@ -50,3 +50,9 @@ test('an unreadable project list says why: signed out, wrong role, or recovery-s
   assert.match(projectsProblem(503, true), /recovery-service is not available/);
   assert.match(projectsProblem(0, false), /recovery-service is not available/);
 });
+
+test('the PDF export keeps the filters but not the page of the screen', async () => {
+  const { exportQuery } = await import('../shared/resource-model.ts');
+  assert.equal(exportQuery({ name: 'pump', categoryId: 2, lowStock: false, page: 3, size: 8, sort: 'quantity,asc' }), '?name=pump&categoryId=2&sort=quantity%2Casc');
+  assert.equal(exportQuery({ search: 'north side', status: 'ACTIVE', page: 0, size: 8 }), '?search=north+side&status=ACTIVE');
+});

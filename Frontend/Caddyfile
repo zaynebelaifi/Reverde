@@ -1,0 +1,23 @@
+# SITE_ADDRESS is ":80" on a PC and in Kubernetes. In the cloud it is the domain name: Caddy then gets the HTTPS certificate.
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# Same paths as proxy.conf.json. The page and the API have one origin, so the browser needs no CORS;
+	# without the Origin header the Gateway does not compare it with its list of local addresses.
+	@api path /forests/* /fire-risk/* /incidents/* /recovery/* /volunteers/* /resources/* /analytics/* /swagger-ui.html /webjars/* /v3/*
+	handle @api {
+		reverse_proxy {$GATEWAY_ADDRESS:api-gateway:18080} {
+			header_up -Origin
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		@page path / /index.html /config.json
+		header @page Cache-Control "no-cache"
+		file_server
+	}
+}
+
+import /etc/caddy/extra/*.caddy

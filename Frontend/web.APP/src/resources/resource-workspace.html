@@ -1,8 +1,9 @@
+@if (!auth.user()) {<app-login-panel eyebrow="EQUIPMENT &amp; RESOURCES · REVERDE" purpose="see the equipment inventory and its allocations." note="Every account can read the inventory. Officers and administrators allocate and change it."></app-login-panel>} @else {
 <section class="rw" aria-label="Equipment and resources workspace">
  <div class="rw-head">
   <div><div class="eyebrow">MODULE WORKSPACE · EQUIPMENT &amp; RESOURCES</div><h1 class="rw-title">Equipment &amp; resources<br><span>Ready for the field.</span></h1>
    <p class="intro">Track the inventory of tools and equipment, keep stock above its safety threshold,<br class="desktop-break"> and allocate it to recovery projects.</p></div>
-  <div class="rw-actions"><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button><button class="primary" (click)="newAllocation()">+ Allocate equipment</button></div>
+  <div class="rw-actions"><button class="secondary" (click)="refresh()" [disabled]="loading()">{{loading() ? 'Refreshing…' : '↻ Refresh'}}</button>@if (auth.canReview()) {<button class="primary" (click)="newAllocation()">+ Allocate equipment</button>}</div>
  </div>
 
  <nav class="rw-tabs" role="tablist" aria-label="Resource views">
@@ -39,7 +40,7 @@
     <header><h2>Low stock</h2><span class="subtle">At or below the minimum stock</span></header>
     @if (lowStock().length) {
      <div class="table-wrap"><table><thead><tr><th>Equipment</th><th>Category</th><th>Location</th><th>Stock</th><th></th></tr></thead><tbody>
-      @for (e of lowStock(); track e.id) {<tr><td><strong>{{e.name}}</strong></td><td>{{e.categoryName}}</td><td>{{e.location || '—'}}</td><td><span class="qty warn">{{e.quantity}}</span> / min {{e.minimumStock}}</td><td class="row-actions"><button class="secondary small" (click)="adjust(e, e.minimumStock * 2 - e.quantity || 1)">Restock</button></td></tr>}
+      @for (e of lowStock(); track e.id) {<tr><td><strong>{{e.name}}</strong></td><td>{{e.categoryName}}</td><td>{{e.location || '—'}}</td><td><span class="qty warn">{{e.quantity}}</span> / min {{e.minimumStock}}</td><td class="row-actions">@if (auth.canReview()) {<button class="secondary small" (click)="adjust(e, e.minimumStock * 2 - e.quantity || 1)">Restock</button>}</td></tr>}
      </tbody></table></div>
     } @else {<p class="empty ok">✓ Every item is above its safety threshold.</p>}
    </article>
@@ -53,10 +54,11 @@
    <select aria-label="Category" [(ngModel)]="equipmentFilter.categoryId" (ngModelChange)="applyEquipmentFilter()"><option [ngValue]="null">All categories</option>@for (c of categories(); track c.id) {<option [ngValue]="c.id">{{c.name}}</option>}</select>
    <select aria-label="Condition" [(ngModel)]="equipmentFilter.condition" (ngModelChange)="applyEquipmentFilter()"><option value="">Any condition</option>@for (c of conditions; track c.value) {<option [value]="c.value">{{c.label}}</option>}</select>
    <input type="search" placeholder="Location" aria-label="Location" [(ngModel)]="equipmentFilter.location" (ngModelChange)="searchEquipment()">
-   <select aria-label="Sort" [(ngModel)]="equipmentFilter.sort" (ngModelChange)="applyEquipmentFilter()"><option value="name,asc">Name A–Z</option><option value="quantity,asc">Lowest stock</option><option value="quantity,desc">Highest stock</option><option value="createdAt,desc">Newest</option></select>
+   <select aria-label="Sort" [(ngModel)]="equipmentFilter.sort" (ngModelChange)="applyEquipmentFilter()"><option value="name,asc">Name A–Z</option><option value="name,desc">Name Z–A</option><option value="quantity,asc">Lowest stock</option><option value="quantity,desc">Highest stock</option><option value="createdAt,desc">Newest</option></select>
    <label class="check"><input type="checkbox" [(ngModel)]="equipmentFilter.lowStock" (ngModelChange)="applyEquipmentFilter()"> Low stock only</label>
    <button class="link" (click)="resetEquipmentFilter()">Reset</button>
-   <button class="primary" (click)="newEquipment()">+ Add equipment</button>
+   <button class="secondary" (click)="exportPdf('equipment')" [disabled]="exporting()">{{exporting() ? 'Preparing…' : '⭳ Export PDF'}}</button>
+   @if (auth.canReview()) {<button class="primary" (click)="newEquipment()">+ Add equipment</button>}
   </div>
   <article class="panel flush">
    @if (equipmentPage(); as page) {
@@ -66,7 +68,7 @@
        <tr><td><strong>{{e.name}}</strong>@if (e.description) {<small class="desc">{{e.description}}</small>}</td><td>{{e.categoryName}}</td>
         <td><span class="badge {{e.condition}}">{{conditionLabel(e.condition)}}</span></td><td>{{e.location || '—'}}</td>
         <td><div class="gauge"><span class="qty" [class.warn]="e.lowStock">{{e.quantity}}</span><div class="bar mini" [class.low]="e.lowStock"><span [style.width.%]="stockLevel(e)"></span></div><small>min {{e.minimumStock}}</small></div></td>
-        <td class="row-actions"><button class="icon" title="Allocate" aria-label="Allocate {{e.name}}" (click)="newAllocation(e)" [disabled]="!e.quantity || !isAllocatable(e.condition)">⇢</button><button class="icon" title="Adjust stock" aria-label="Adjust stock of {{e.name}}" (click)="adjust(e)">±</button><button class="icon" title="Allocation history" aria-label="History of {{e.name}}" (click)="showHistory(e)">◷</button><button class="icon" title="Edit" aria-label="Edit {{e.name}}" (click)="editEquipment(e)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{e.name}}" (click)="deleteEquipment(e)">✕</button></td></tr>
+        <td class="row-actions">@if (auth.canReview()) {<button class="icon" title="Allocate" aria-label="Allocate {{e.name}}" (click)="newAllocation(e)" [disabled]="!e.quantity || !isAllocatable(e.condition)">⇢</button><button class="icon" title="Adjust stock" aria-label="Adjust stock of {{e.name}}" (click)="adjust(e)">±</button>}<button class="icon" title="Allocation history" aria-label="History of {{e.name}}" (click)="showHistory(e)">◷</button>@if (auth.canReview()) {<button class="icon" title="Edit" aria-label="Edit {{e.name}}" (click)="editEquipment(e)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{e.name}}" (click)="deleteEquipment(e)">✕</button>}</td></tr>
       }
      </tbody></table></div>
      <ng-container *ngTemplateOutlet="pager; context: {page: page, go: equipmentPageTo.bind(this)}"></ng-container>
@@ -82,11 +84,14 @@
     <button [class.on]="allocationFilter.status === ''" (click)="allocationFilter.status = ''; applyAllocationFilter()">All</button>
     @for (s of statuses; track s) {<button [class.on]="allocationFilter.status === s" (click)="allocationFilter.status = s; applyAllocationFilter()">{{s | titlecase}}</button>}
    </div>
+   <input type="search" placeholder="Search equipment or notes" aria-label="Search allocations" [(ngModel)]="allocationFilter.search" (ngModelChange)="searchAllocations()">
    <select aria-label="Equipment" [(ngModel)]="allocationFilter.equipmentId" (ngModelChange)="applyAllocationFilter()"><option [ngValue]="null">All equipment</option>@for (e of allocatable(); track e.id) {<option [ngValue]="e.id">{{e.name}}</option>}</select>
    <select aria-label="Recovery project" [(ngModel)]="allocationFilter.recoveryProjectId" (change)="applyAllocationFilter()"><option [ngValue]="null">All projects</option>@for (p of projects(); track p.id) {<option [ngValue]="p.id">{{p.name}}</option>}</select>
+   <select aria-label="Sort" [(ngModel)]="allocationFilter.sort" (ngModelChange)="applyAllocationFilter()"><option value="id,desc">Newest</option><option value="allocatedOn,desc">Latest date</option><option value="allocatedOn,asc">Earliest date</option><option value="equipment.name,asc">Equipment A–Z</option><option value="quantity,desc">Most units</option></select>
    <button class="link" (click)="resetAllocationFilter()">Reset</button>
+   <button class="secondary" (click)="exportPdf('allocations')" [disabled]="exporting()">{{exporting() ? 'Preparing…' : '⭳ Export PDF'}}</button>
    <span class="grow"></span>
-   <button class="primary" (click)="newAllocation()">+ Allocate equipment</button>
+   @if (auth.canReview()) {<button class="primary" (click)="newAllocation()">+ Allocate equipment</button>}
   </div>
   <article class="panel flush">
    @if (allocationPage(); as page) {
@@ -98,7 +103,7 @@
         <td>{{a.allocatedOn | date:'mediumDate'}}</td><td>{{a.returnedOn ? (a.returnedOn | date:'mediumDate') : '—'}}</td>
         <td><span class="pill {{a.status}}">{{a.status | titlecase}}</span></td>
         <td class="row-actions">
-         @if (a.status === 'ACTIVE') {<button class="secondary small" (click)="returnAllocation(a)">Return</button><button class="icon" title="Edit" aria-label="Edit allocation {{a.id}}" (click)="editAllocation(a)">✎</button><button class="icon danger" title="Cancel" aria-label="Cancel allocation {{a.id}}" (click)="cancelAllocation(a)">⊘</button>}
+         @if (!auth.canReview()) {—} @else if (a.status === 'ACTIVE') {<button class="secondary small" (click)="returnAllocation(a)">Return</button><button class="icon" title="Edit" aria-label="Edit allocation {{a.id}}" (click)="editAllocation(a)">✎</button><button class="icon danger" title="Cancel" aria-label="Cancel allocation {{a.id}}" (click)="cancelAllocation(a)">⊘</button>}
          @else {<button class="icon danger" title="Delete" aria-label="Delete allocation {{a.id}}" (click)="deleteAllocation(a)">✕</button>}
         </td></tr>
       }
@@ -111,13 +116,16 @@
 
  <!-- CATEGORIES -->
  @if (tab() === 'categories') {
-  <div class="toolbar"><p class="subtle grow">Categories group the equipment. A category can only be deleted once it is empty.</p><button class="primary" (click)="newCategory()">+ New category</button></div>
+  <p class="subtle">Categories group the equipment. A category can only be deleted once it is empty.</p>
+  <div class="toolbar"><input class="grow" type="search" placeholder="Search categories…" aria-label="Search categories" [(ngModel)]="categoryFilter.search" (ngModelChange)="searchCategories()">
+   <select aria-label="Sort" [(ngModel)]="categoryFilter.sort" (ngModelChange)="refresh()"><option value="name,asc">Name A–Z</option><option value="name,desc">Name Z–A</option><option value="equipmentCount,desc">Most equipment</option><option value="createdAt,desc">Newest</option></select>
+   <button class="secondary" (click)="exportPdf('categories')" [disabled]="exporting()">{{exporting() ? 'Preparing…' : '⭳ Export PDF'}}</button>@if (auth.canReview()) {<button class="primary" (click)="newCategory()">+ New category</button>}</div>
   <div class="cat-grid">
-   @for (c of categories(); track c.id) {
+   @for (c of shownCategories(); track c.id) {
     <article class="cat-card"><div class="card-top"><span class="module-icon">{{c.name.slice(0, 2).toUpperCase()}}</span><span class="status up">{{c.equipmentCount}} item{{c.equipmentCount === 1 ? '' : 's'}}</span></div>
      <h3>{{c.name}}</h3><p>{{c.description || 'No description.'}}</p>
-     <div class="card-footer"><button class="link" (click)="showCategory(c)">View equipment ›</button><span class="grow"></span><button class="icon" title="Edit" aria-label="Edit {{c.name}}" (click)="editCategory(c)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{c.name}}" (click)="deleteCategory(c)" [disabled]="c.equipmentCount > 0">✕</button></div></article>
-   } @empty {@if (!loading()) {<p class="empty">No categories yet.</p>}}
+     <div class="card-footer"><button class="link" (click)="showCategory(c)">View equipment ›</button><span class="grow"></span>@if (auth.canReview()) {<button class="icon" title="Edit" aria-label="Edit {{c.name}}" (click)="editCategory(c)">✎</button><button class="icon danger" title="Delete" aria-label="Delete {{c.name}}" (click)="deleteCategory(c)" [disabled]="c.equipmentCount > 0">✕</button>}</div></article>
+   } @empty {@if (!loading()) {<p class="empty">{{categoryFilter.search.trim() ? 'No category matches this search.' : 'No categories yet.'}}</p>}}
   </div>
  }
 
@@ -216,3 +224,4 @@
 
  <div class="toasts" aria-live="polite">@for (t of toasts(); track t.id) {<div class="toast {{t.tone}}" (click)="dismiss(t.id)">{{t.tone === 'success' ? '✓' : '!'}} {{t.text}}</div>}</div>
 </section>
+}

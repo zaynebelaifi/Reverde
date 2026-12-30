@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthSession } from '../../../shared/auth-session';
+import { LoginPanel } from '../../../shared/login-panel';
 import { ResourceApi, ResourceError } from '../../../shared/resource-api';
 import {
   Allocation, AllocationRequest, AllocationStatus, AllocationUpdate, CONDITIONS, Category, CategoryRequest, Equipment,
@@ -24,7 +25,7 @@ interface Toast { id: number; tone: 'success' | 'error'; text: string; }
 @Component({
   selector: 'app-resource-workspace',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LoginPanel],
   templateUrl: './resource-workspace.html',
   styleUrl: './resource-workspace.css'
 })
@@ -52,6 +53,9 @@ export class ResourceWorkspace implements OnInit {
   readonly stats = signal<InventoryStats | null>(null);
   readonly lowStock = signal<Equipment[]>([]);
   readonly categories = signal<Category[]>([]);
+  /** The Categories tab after search and sort; categories() keeps them all for the selects. */
+  readonly shownCategories = signal<Category[]>([]);
+  readonly exporting = signal(false);
   readonly equipmentPage = signal<Page<Equipment> | null>(null);
   readonly allocationPage = signal<Page<Allocation> | null>(null);
   readonly history = signal<Allocation[]>([]);
@@ -68,7 +72,8 @@ export class ResourceWorkspace implements OnInit {
   readonly selectedForAllocation = computed(() => this.allocatable().find(e => e.id === this.allocationForm.equipmentId) ?? null);
 
   equipmentFilter = { name: '', categoryId: null as number | null, condition: '' as EquipmentCondition | '', location: '', lowStock: false, page: 0, size: 8, sort: 'name,asc' };
-  allocationFilter = { status: '' as AllocationStatus | '', recoveryProjectId: null as string | null, equipmentId: null as number | null, page: 0, size: 8, sort: 'id,desc' };
+  allocationFilter = { status: '' as AllocationStatus | '', recoveryProjectId: null as string | null, equipmentId: null as number | null, search: '', page: 0, size: 8, sort: 'id,desc' };
+  categoryFilter = { search: '', sort: 'name,asc' };
   equipmentForm: EquipmentRequest = emptyEquipment();
   categoryForm: CategoryRequest = { name: '', description: '' };
   stockForm = { delta: 1 as number | null, reason: '' };
@@ -77,7 +82,7 @@ export class ResourceWorkspace implements OnInit {
   private searchTimer?: ReturnType<typeof setTimeout>;
   private toastId = 0;
 
-  async ngOnInit() { await this.refresh(); }
+  async ngOnInit() { if (this.auth.user()) await this.refresh(); }
 
   async open(tab: Tab) { this.tab.set(tab); await this.refresh(); }
 
@@ -90,7 +95,7 @@ export class ResourceWorkspace implements OnInit {
         case 'dashboard': await Promise.all([categories, this.loadDashboard()]); break;
         case 'equipment': await Promise.all([categories, this.loadEquipment()]); break;
         case 'allocations': await Promise.all([categories, this.loadAllocations(), this.loadAllocatable(), this.loadProjects()]); break;
-        case 'categories': await categories; break;
+        case 'categories': await Promise.all([categories, this.loadCategories()]); break;
       }
     } catch (error) { this.loadError.set(this.message(error)); }
     finally { this.loading.set(false); }
@@ -99,6 +104,7 @@ export class ResourceWorkspace implements OnInit {
     const [stats, low] = await Promise.all([this.api.stats(), this.api.lowStock()]);
     this.stats.set(stats); this.lowStock.set(low);
   }
+  private async loadCategories() { this.shownCategories.set(await this.api.categories(this.categoryFilter)); }
   private async loadEquipment() { this.equipmentPage.set(await this.api.equipment(this.equipmentFilter)); }
   private async loadAllocations() { this.allocationPage.set(await this.api.allocations(this.allocationFilter)); }
   /** Optional: the list only helps to choose; a pasted project UUID still works if it is empty. */
@@ -116,10 +122,22 @@ export class ResourceWorkspace implements OnInit {
 
   // ---- filters and paging
   searchEquipment() { clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.applyEquipmentFilter(), 300); }
+  searchAllocations() { clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.applyAllocationFilter(), 300); }
+  searchCategories() { clearTimeout(this.searchTimer); this.searchTimer = setTimeout(() => this.refresh(), 300); }
+  /** PDF of every record that matches the filters of the tab, made by resource-service. */
+  async exportPdf(list: 'equipment' | 'allocations' | 'categories') {
+    this.exporting.set(true);
+    try {
+      if (list === 'equipment') await this.api.exportEquipment(this.equipmentFilter);
+      else if (list === 'allocations') await this.api.exportAllocations(this.allocationFilter);
+      else await this.api.exportCategories(this.categoryFilter);
+    } catch (error) { this.toast('error', this.message(error)); }
+    finally { this.exporting.set(false); }
+  }
   applyEquipmentFilter() { this.equipmentFilter.page = 0; this.refresh(); }
   resetEquipmentFilter() { this.equipmentFilter = { ...this.equipmentFilter, name: '', categoryId: null, condition: '', location: '', lowStock: false, page: 0 }; this.refresh(); }
   applyAllocationFilter() { this.allocationFilter.page = 0; this.refresh(); }
-  resetAllocationFilter() { this.allocationFilter = { ...this.allocationFilter, status: '', recoveryProjectId: null, equipmentId: null, page: 0 }; this.refresh(); }
+  resetAllocationFilter() { this.allocationFilter = { ...this.allocationFilter, status: '', recoveryProjectId: null, equipmentId: null, search: '', page: 0 }; this.refresh(); }
   equipmentPageTo(page: number) { this.equipmentFilter.page = page; this.refresh(); }
   allocationPageTo(page: number) { this.allocationFilter.page = page; this.refresh(); }
   showLowStock() { this.equipmentFilter = { ...this.equipmentFilter, name: '', categoryId: null, condition: '', location: '', lowStock: true, page: 0 }; this.open('equipment'); }

@@ -2,19 +2,21 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { VolunteerApi, apiMessage } from '../../../shared/volunteer-api';
-import { Activity, Availability, RecoveryProjectOption, Registration, Volunteer, projectName } from '../../../shared/volunteer-model';
-
-type VolunteerTab = 'volunteers' | 'activities' | 'registrations';
+import { VolunteerLists } from '../../../shared/volunteer-lists';
+import { Activity, Availability, RecoveryProjectOption, Registration, SORT_OPTIONS, Volunteer, VolunteerListKind, projectName } from '../../../shared/volunteer-model';
 
 @Component({ selector: 'app-volunteer-workspace', standalone: true, imports: [CommonModule, FormsModule],
   templateUrl: './volunteer-workspace.html', styleUrl: './volunteer-workspace.css' })
 export class VolunteerWorkspace implements OnInit {
   private readonly api = inject(VolunteerApi);
-  readonly tab = signal<VolunteerTab>('volunteers');
+  readonly tab = signal<VolunteerListKind>('volunteers');
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  /** What the current tab shows after search and sort. The signals below keep every record, for the counters and the sign-up form. */
+  readonly lists = new VolunteerLists(this.api);
+  readonly sortOptions = SORT_OPTIONS;
   readonly volunteers = signal<Volunteer[]>([]);
   readonly activities = signal<Activity[]>([]);
   readonly registrations = signal<Registration[]>([]);
@@ -28,7 +30,7 @@ export class VolunteerWorkspace implements OnInit {
   async refresh() {
     this.loading.set(true); this.error.set('');
     try {
-      const [volunteers, activities, registrations] = await Promise.all([this.api.volunteers(), this.api.activities(), this.api.registrations()]);
+      const [volunteers, activities, registrations] = await Promise.all([this.api.volunteers(), this.api.activities(), this.api.registrations(), this.lists.load(this.tab())]);
       this.volunteers.set(volunteers); this.activities.set(activities); this.registrations.set(registrations);
       if (!this.registrationForm.volunteerId) this.registrationForm.volunteerId = volunteers[0]?.id ?? null;
       if (!this.registrationForm.activityId) this.registrationForm.activityId = activities[0]?.id ?? null;
@@ -37,6 +39,7 @@ export class VolunteerWorkspace implements OnInit {
     // Optional: without recovery-service the page still works, activities just show short project ids.
     try { this.projects.set(await this.api.recoveryProjects()); } catch { this.projects.set([]); }
   }
+  open(tab: VolunteerListKind) { this.tab.set(tab); return this.lists.load(tab); }
   projectName(id: string | null) { return projectName(id, this.projects()); }
   async createVolunteer(form: NgForm) {
     await this.save(async () => {
@@ -75,6 +78,6 @@ export class VolunteerWorkspace implements OnInit {
     catch (error) { this.error.set(apiMessage(error)); }
     finally { this.saving.set(false); }
   }
-  tabLabel(tab: VolunteerTab) { return tab === 'volunteers' ? 'Volunteers' : tab === 'activities' ? 'Activities' : 'Registrations'; }
+  tabLabel(tab: VolunteerListKind) { return tab === 'volunteers' ? 'Volunteers' : tab === 'activities' ? 'Activities' : 'Registrations'; }
   availabilityLabel(value: Availability) { return value === 'AVAILABLE' ? 'Available' : value === 'LIMITED' ? 'Limited' : 'Unavailable'; }
 }

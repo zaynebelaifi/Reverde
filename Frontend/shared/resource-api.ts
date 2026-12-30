@@ -1,11 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Observable, firstValueFrom, timeout } from 'rxjs';
+import { Observable, catchError, firstValueFrom, from, timeout } from 'rxjs';
 import { GatewayApi } from './api';
 import { gatewayUrl } from './gateway-url';
+import { savePdf, withJsonError } from './pdf-download';
 import {
-  Allocation, AllocationFilter, AllocationRequest, AllocationUpdate, Category, CategoryRequest, Equipment,
-  EquipmentFilter, EquipmentRequest, InventoryStats, Page, RecoveryProjectRef, StockAdjustment, clean, problemMessage, toQuery
+  Allocation, AllocationFilter, AllocationRequest, AllocationUpdate, Category, CategoryFilter, CategoryRequest, Equipment,
+  EquipmentFilter, EquipmentRequest, InventoryStats, Page, RecoveryProjectRef, StockAdjustment, clean, exportQuery, problemMessage, toQuery
 } from './resource-model';
 
 /** Thrown for every failed call; message is ready to display. */
@@ -34,7 +35,7 @@ export class ResourceApi {
   stats() { return this.call(this.http.get<InventoryStats>(this.url('/api/equipment/stats'))); }
   lowStock() { return this.call(this.http.get<Equipment[]>(this.url('/api/equipment/low-stock'))); }
 
-  categories() { return this.call(this.http.get<Category[]>(this.url('/api/resource-categories'))); }
+  categories(filter: CategoryFilter = {}) { return this.call(this.http.get<Category[]>(this.url('/api/resource-categories' + toQuery(filter)))); }
   createCategory(body: CategoryRequest) { return this.call(this.http.post<Category>(this.url('/api/resource-categories'), clean(body))); }
   updateCategory(id: number, body: CategoryRequest) { return this.call(this.http.put<Category>(this.url(`/api/resource-categories/${id}`), clean(body))); }
   deleteCategory(id: number) { return this.call(this.http.delete<void>(this.url(`/api/resource-categories/${id}`))); }
@@ -53,6 +54,14 @@ export class ResourceApi {
   returnAllocation(id: number) { return this.call(this.http.post<Allocation>(this.url(`/api/resource-allocations/${id}/return`), null)); }
   cancelAllocation(id: number) { return this.call(this.http.post<Allocation>(this.url(`/api/resource-allocations/${id}/cancel`), null)); }
   deleteAllocation(id: number) { return this.call(this.http.delete<void>(this.url(`/api/resource-allocations/${id}`))); }
+
+  exportEquipment(filter: EquipmentFilter = {}) { return this.pdf('/api/equipment/export' + exportQuery(filter), 'equipment.pdf'); }
+  exportAllocations(filter: AllocationFilter = {}) { return this.pdf('/api/resource-allocations/export' + exportQuery(filter), 'allocations.pdf'); }
+  exportCategories(filter: CategoryFilter = {}) { return this.pdf('/api/resource-categories/export' + toQuery(filter), 'categories.pdf'); }
+  private async pdf(path: string, name: string) {
+    const file = this.http.get(this.url(path), { responseType: 'blob' }).pipe(catchError(error => from(withJsonError(error).then(e => { throw e; }))));
+    savePdf(await this.call(file as Observable<Blob>), name);
+  }
 
   /** Recovery projects, read synchronously from recovery-service's own endpoint (GET /recovery/projects). */
   recoveryProjects() { return this.call(this.http.get<RecoveryProjectRef[]>(gatewayUrl(this.gateway.base(), 'recovery', '/projects'))); }
