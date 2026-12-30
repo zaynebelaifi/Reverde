@@ -222,8 +222,9 @@ $project
 Invoke-RestMethod "http://localhost:18080/recovery/projects/$($project.id)/incident-assessments"
 
 # Verify downstream read models after RabbitMQ delivery
-Invoke-RestMethod http://localhost:18080/resources/api/recovery-projects
-Invoke-RestMethod http://localhost:18080/volunteers/api/recovery-projects
+# (both need a signed-in user: $token is a Keycloak access token)
+Invoke-RestMethod http://localhost:18080/resources/api/recovery-projects -Headers @{ Authorization = "Bearer $token" }
+Invoke-RestMethod http://localhost:18080/volunteers/api/recovery-projects -Headers @{ Authorization = "Bearer $token" }
 ```
 
 Expected: creation returns `201` with a Recovery project UUID; assessment read

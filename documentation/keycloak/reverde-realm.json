@@ -58,6 +58,13 @@
         "attributes": {}
       },
       {
+        "name": "VOLUNTEER",
+        "description": "Can browse recovery activities and manage their own enrollments.",
+        "composite": false,
+        "clientRole": false,
+        "attributes": {}
+      },
+      {
         "id": "3000f9f3-99f1-4b5c-bc6c-155f7969b079",
         "name": "OFFICER",
         "description": "Sees every report; verifies, closes, deletes; records damage assessments; sees the fire risk.",
@@ -535,6 +542,14 @@
       "realmRoles": [
         "default-roles-reverde"
       ],
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "query-users",
+          "view-realm",
+          "view-users"
+        ]
+      },
       "notBefore": 0,
       "groups": []
     }
@@ -548,6 +563,17 @@
     }
   ],
   "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "volunteer-service",
+        "roles": [
+          "manage-users",
+          "query-users",
+          "view-realm",
+          "view-users"
+        ]
+      }
+    ],
     "account": [
       {
         "client": "account-console",

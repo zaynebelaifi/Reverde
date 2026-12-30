@@ -111,11 +111,12 @@ then publishes it, so a broker outage delays the event instead of losing it.
 
 ```powershell
 $gw = 'http://localhost:18080'
+$h = @{ Authorization = "Bearer $token" }                       # $token: access token of an officer or admin
 $p = '<id of an existing project>'                            # copy it from the web app: Recovery, signed in as officer or admin
 # allocation linked to it → 201
-Invoke-RestMethod "$gw/resources/api/resource-allocations" -Method Post -ContentType application/json -Body (@{equipmentId=1;recoveryProjectId=[string]$p;quantity=1} | ConvertTo-Json)
+Invoke-RestMethod "$gw/resources/api/resource-allocations" -Headers $h -Method Post -ContentType application/json -Body (@{equipmentId=1;recoveryProjectId=[string]$p;quantity=1} | ConvertTo-Json)
 # unknown project → 404, nothing saved
-Invoke-RestMethod "$gw/resources/api/resource-allocations" -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":"00000000-0000-0000-0000-000000000099","quantity":1}'
+Invoke-RestMethod "$gw/resources/api/resource-allocations" -Headers $h -Method Post -ContentType application/json -Body '{"equipmentId":1,"recoveryProjectId":"00000000-0000-0000-0000-000000000099","quantity":1}'
 # stop recovery-service, try again with $p → 503, stock unchanged
 ```
 

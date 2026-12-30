@@ -2,13 +2,18 @@
   "openapi": "3.0.1",
   "info": {
     "title": "Reverde | Volunteer Coordination",
-    "description": "Manage volunteer profiles, activities linked to recovery projects, and activity registrations. Registration checks both records and rejects duplicate volunteer/activity pairs. Data is stored in the service-owned PostgreSQL `volunteer_db`. Through the Gateway, prefix endpoints with `/volunteers`. A recovery project (UUID) is checked synchronously with recovery-service (`GET /projects/{projectId}` through Eureka) before an activity is linked to it: unknown project 404, recovery-service unavailable 503. RabbitMQ: publishes `VolunteerRegistered` (key `volunteer.registered`) and consumes `RecoveryProjectCreated` (queue `volunteers.recovery-project-created`). See documentation/contracts/volunteer-recovery-contract.md.",
+    "description": "Volunteer profiles, field activities linked to recovery projects, and registrations.\n\n**Sign in:** every route except /hello needs a Keycloak access token. Click Authorize and paste it.\n\n**Roles:** any signed-in user reads activities; REPORTER can join the volunteer team; VOLUNTEER manages their own enrollments (`/me`); OFFICER and ADMIN manage profiles, activities and registrations.\n\n**Recovery projects:** checked with recovery-service (OpenFeign through Eureka) before an activity is linked: unknown project 404, recovery-service unavailable 503.\n\n**RabbitMQ:** publishes `VolunteerRegistered` (key `volunteer.registered`) and consumes `RecoveryProjectCreated` (queue `volunteers.recovery-project-created`).\n\nData is stored in the service-owned PostgreSQL `volunteer_db`. Gateway prefix: `/volunteers`.",
     "version": "1.0.0"
   },
   "servers": [
     {
       "url": "/volunteers",
       "description": "Public gateway route"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
     }
   ],
   "tags": [
@@ -53,12 +58,42 @@
           }
         ],
         "responses": {
+          "404": {
+            "description": "Volunteer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/VolunteerResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -93,12 +128,62 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "The email is already used",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Volunteer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/VolunteerResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -123,13 +208,113 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "Deleted"
+          },
+          "409": {
+            "description": "The volunteer still has registrations",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Volunteer not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/registrations/{id}": {
+      "get": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "Get a registration",
+        "operationId": "get_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Registration not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "Registrations"
@@ -158,12 +343,52 @@
           "required": true
         },
         "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Registration not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -188,8 +413,38 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Registration not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -200,7 +455,7 @@
           "Activities"
         ],
         "summary": "Get an activity",
-        "operationId": "get_1",
+        "operationId": "get_2",
         "parameters": [
           {
             "name": "id",
@@ -213,12 +468,32 @@
           }
         ],
         "responses": {
+          "404": {
+            "description": "Activity not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -254,12 +529,72 @@
           "required": true
         },
         "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity or recovery project not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "recovery-service is unavailable: nothing is saved",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Capacity is lower than the current enrollments",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -284,8 +619,48 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "Activity not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The activity still has registrations",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -296,8 +671,49 @@
           "Volunteers"
         ],
         "summary": "List volunteers",
+        "description": "Optional search, availability filter and sort.",
         "operationId": "list",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text contained in the name or email",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "availability",
+            "in": "query",
+            "description": "AVAILABLE, LIMITED or UNAVAILABLE",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "id, name, email or availability, then ,asc or ,desc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "name,asc"
+          }
+        ],
         "responses": {
+          "400": {
+            "description": "Invalid availability or sort value",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -307,6 +723,26 @@
                   "items": {
                     "$ref": "#/components/schemas/VolunteerResponse"
                   }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -330,12 +766,183 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "The email is already used",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created: the Location header gives its address",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolunteerResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/volunteers/me": {
+      "get": {
+        "tags": [
+          "Volunteers"
+        ],
+        "summary": "Get my volunteer profile",
+        "operationId": "me",
+        "responses": {
+          "404": {
+            "description": "No volunteer profile for this account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/VolunteerResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is not a volunteer yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Volunteers"
+        ],
+        "summary": "Join ReVerde as a volunteer",
+        "description": "Creates a profile for the signed-in account and grants the VOLUNTEER Keycloak role. A reporter can retry safely if sign-in needs to be repeated.",
+        "operationId": "join",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolunteerJoinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a reporter or volunteer can join",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Keycloak could not grant the role",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Profile ready and VOLUNTEER role granted: sign in again to use it",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolunteerResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The email already belongs to another profile",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -348,7 +955,8 @@
         "tags": [
           "Registrations"
         ],
-        "summary": "List registrations, optionally filtered by volunteer or activity",
+        "summary": "List registrations",
+        "description": "Optional filters, search and sort. By default: newest first.",
         "operationId": "list_1",
         "parameters": [
           {
@@ -368,9 +976,46 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "attended",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text contained in the volunteer or activity name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "id, volunteerName, activityName, activityDate or attended, then ,asc or ,desc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "volunteerName,asc"
           }
         ],
         "responses": {
+          "400": {
+            "description": "Invalid filter or sort value",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -380,6 +1025,36 @@
                   "items": {
                     "$ref": "#/components/schemas/RegistrationResponse"
                   }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Volunteer or activity not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -403,12 +1078,195 @@
           "required": true
         },
         "responses": {
+          "409": {
+            "description": "Already registered, or no places remain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created: the Location header gives its address",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Volunteer or activity not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registrations/me": {
+      "get": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "List my activity enrollments",
+        "operationId": "mine",
+        "responses": {
+          "403": {
+            "description": "The account is not a volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No volunteer profile for this account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RegistrationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "Enroll in an available activity",
+        "operationId": "enroll",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "403": {
+            "description": "The account is not a volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created: the Location header gives its address",
+            "content": {
+              "*/*": {
+                "schema": {
                   "$ref": "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity or volunteer profile not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already enrolled, or no places remain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -421,7 +1279,8 @@
         "tags": [
           "Activities"
         ],
-        "summary": "List activities, optionally filtered by recovery project",
+        "summary": "List activities",
+        "description": "Optional recovery project filter, search and sort. By default: by date, then name.",
         "operationId": "list_2",
         "parameters": [
           {
@@ -432,9 +1291,38 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text contained in the name or location",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "id, name, date, location or capacity, then ,asc or ,desc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "date,desc"
           }
         ],
         "responses": {
+          "400": {
+            "description": "recoveryProjectId is not a UUID, or invalid sort value",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -444,6 +1332,16 @@
                   "items": {
                     "$ref": "#/components/schemas/ActivityResponse"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -468,12 +1366,62 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "400": {
+            "description": "Invalid data: the errors field lists what to correct",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created: the Location header gives its address",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ActivityResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "recovery-service is unavailable: nothing is saved",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recovery project not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -496,6 +1444,367 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ServiceIdentity"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/volunteers/export": {
+      "get": {
+        "tags": [
+          "Volunteers"
+        ],
+        "summary": "Download the volunteers as a PDF",
+        "description": "Same search, filter and sort as the list.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text contained in the name or email",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "availability",
+            "in": "query",
+            "description": "AVAILABLE, LIMITED or UNAVAILABLE",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "id, name, email or availability, then ,asc or ,desc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "name,asc"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid availability or sort value",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "PDF file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registrations/me/{id}": {
+      "get": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "Get one of my enrollments",
+        "operationId": "mineById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not found, or it belongs to another volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is not a volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "Cancel my enrollment",
+        "operationId": "cancelMine",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not found, or it belongs to another volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is not a volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Enrollment cancelled: its place is free again"
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registrations/me/export": {
+      "get": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "Download my enrollments as a PDF",
+        "operationId": "exportMine",
+        "responses": {
+          "403": {
+            "description": "The account is not a volunteer",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "PDF file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No volunteer profile for this account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/registrations/export": {
+      "get": {
+        "tags": [
+          "Registrations"
+        ],
+        "summary": "Download the registrations as a PDF",
+        "description": "Same filters, search and sort as the list.",
+        "operationId": "export_1",
+        "parameters": [
+          {
+            "name": "volunteerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "activityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "attended",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text contained in the volunteer or activity name",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "id, volunteerName, activityName, activityDate or attended, then ,asc or ,desc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "volunteerName,asc"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or sort value",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only an officer or administrator can do this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Volunteer or activity not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -524,6 +1833,89 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/activities/export": {
+      "get": {
+        "tags": [
+          "Activities"
+        ],
+        "summary": "Download the activities as a PDF",
+        "description": "Same filter, search and sort as the list.",
+        "operationId": "export_2",
+        "parameters": [
+          {
+            "name": "recoveryProjectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text contained in the name or location",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "id, name, date, location or capacity, then ,asc or ,desc",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "date,desc"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "recoveryProjectId is not a UUID, or invalid sort value",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "PDF file",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or the token is invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -542,16 +1934,24 @@
           "name": {
             "maxLength": 120,
             "minLength": 0,
-            "type": "string"
+            "type": "string",
+            "example": "Amira Ben Salem"
           },
           "email": {
             "maxLength": 254,
             "minLength": 0,
-            "type": "string"
+            "type": "string",
+            "example": "amira.bensalem@example.tn"
           },
           "availability": {
             "pattern": "AVAILABLE|LIMITED|UNAVAILABLE",
-            "type": "string"
+            "type": "string",
+            "example": "AVAILABLE",
+            "enum": [
+              "AVAILABLE",
+              "LIMITED",
+              "UNAVAILABLE"
+            ]
           }
         }
       },
@@ -580,7 +1980,8 @@
         "type": "object",
         "properties": {
           "attended": {
-            "type": "boolean"
+            "type": "boolean",
+            "example": true
           }
         }
       },
@@ -627,16 +2028,34 @@
         "properties": {
           "recoveryProjectId": {
             "type": "string",
-            "format": "uuid"
+            "description": "Optional RecoveryProject.id (UUID) owned by recovery-service",
+            "format": "uuid",
+            "nullable": true,
+            "example": "3f2b7c1e-8a4d-4f6b-9c2e-1d5a7b9e0c11"
           },
           "name": {
             "maxLength": 160,
             "minLength": 0,
-            "type": "string"
+            "type": "string",
+            "example": "Aïn Draham seedling day"
           },
           "date": {
             "type": "string",
-            "format": "date"
+            "format": "date",
+            "example": "2027-02-14"
+          },
+          "location": {
+            "maxLength": 240,
+            "minLength": 0,
+            "type": "string",
+            "example": "Aïn Draham forest entrance"
+          },
+          "capacity": {
+            "minimum": 0,
+            "type": "integer",
+            "description": "Places available. Empty or 0 keeps the current value (20 for a new activity)",
+            "format": "int32",
+            "example": 20
           }
         }
       },
@@ -657,6 +2076,39 @@
           "date": {
             "type": "string",
             "format": "date"
+          },
+          "location": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enrolledCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "remainingPlaces": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VolunteerJoinRequest": {
+        "required": [
+          "availability"
+        ],
+        "type": "object",
+        "properties": {
+          "availability": {
+            "pattern": "AVAILABLE|LIMITED|UNAVAILABLE",
+            "type": "string",
+            "example": "AVAILABLE",
+            "enum": [
+              "AVAILABLE",
+              "LIMITED",
+              "UNAVAILABLE"
+            ]
           }
         }
       },
@@ -669,11 +2121,26 @@
         "properties": {
           "volunteerId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "example": 1
           },
           "activityId": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "EnrollmentRequest": {
+        "required": [
+          "activityId"
+        ],
+        "type": "object",
+        "properties": {
+          "activityId": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
           }
         }
       },
@@ -731,6 +2198,43 @@
             "format": "date-time"
           }
         }
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "description": "Keycloak access token of a signed-in user. Paste the token only, without the word Bearer.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }
