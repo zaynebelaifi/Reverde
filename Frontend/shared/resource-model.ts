@@ -50,7 +50,9 @@ export interface InventoryStats {
 export interface Page<T> { content: T[]; page: { size: number; number: number; totalElements: number; totalPages: number; }; }
 
 export interface EquipmentFilter { name?: string; categoryId?: number | null; condition?: EquipmentCondition | ''; location?: string; lowStock?: boolean; page?: number; size?: number; sort?: string; }
-export interface AllocationFilter { equipmentId?: number | null; recoveryProjectId?: string | null; status?: AllocationStatus | ''; page?: number; size?: number; sort?: string; }
+export interface AllocationFilter { equipmentId?: number | null; recoveryProjectId?: string | null; status?: AllocationStatus | ''; search?: string; page?: number; size?: number; sort?: string; }
+
+export interface CategoryFilter { search?: string; sort?: string; }
 
 /** RFC 7807 body returned by resource-service. */
 export interface Problem { title?: string; detail?: string; status?: number; errors?: Record<string, string>; available?: number; requested?: number; }
@@ -64,6 +66,12 @@ export function toQuery(params: object): string {
   }
   const text = query.toString();
   return text ? `?${text}` : '';
+}
+
+/** The PDF has every matching record, so the page of the screen is left out. */
+export function exportQuery(filter: EquipmentFilter | AllocationFilter): string {
+  const { page, size, ...rest } = filter;
+  return toQuery(rest);
 }
 
 /** Turns an HTTP failure into one readable sentence for the user. */

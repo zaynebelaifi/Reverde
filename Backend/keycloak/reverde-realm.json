@@ -22,6 +22,10 @@
         "description": "Reports fires; sees and edits only their own reports while still REPORTED."
       },
       {
+        "name": "VOLUNTEER",
+        "description": "Can browse recovery activities and manage their own enrollments."
+      },
+      {
         "name": "OFFICER",
         "description": "Sees every report; verifies, closes, deletes; records damage assessments; sees the fire risk."
       },

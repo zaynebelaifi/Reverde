@@ -7,11 +7,17 @@ import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -32,6 +38,16 @@ public class GlobalExceptionHandler {
     }
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
     ProblemDetail badRequest(Exception ex) { return problem(HttpStatus.BAD_REQUEST, "Bad request", "Malformed JSON or invalid query parameter."); }
+    /** 401 and 403 from VolunteerCaller, unknown path 404, wrong method 405, wrong content type 415. */
+    @ExceptionHandler({ErrorResponseException.class, HttpRequestMethodNotSupportedException.class,
+        HttpMediaTypeNotSupportedException.class, NoResourceFoundException.class})
+    ResponseEntity<ProblemDetail> web(Exception ex) {
+        ErrorResponse error = (ErrorResponse) ex;
+        HttpStatus status = HttpStatus.valueOf(error.getStatusCode().value());
+        return ResponseEntity.status(status).headers(error.getHeaders())
+            .body(problem(status, status.getReasonPhrase(), error.getBody().getDetail()));
+    }
+
     private ProblemDetail problem(HttpStatus status, String title, String message) {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
         detail.setType(URI.create("https://reverde.tn/problems/" + status.value())); detail.setTitle(title);

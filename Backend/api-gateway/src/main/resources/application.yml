@@ -75,16 +75,32 @@ spring:
             - StripPrefix=1
         - id: volunteer-service
           uri: lb://VOLUNTEER-SERVICE
+          metadata:
+            connect-timeout: 1000
           predicates:
             - Path=/volunteers/**
           filters:
             - StripPrefix=1
+            - name: Retry
+              args:
+                retries: 4
+                methods: GET
+                series: ""
+                exceptions: java.net.ConnectException, java.net.NoRouteToHostException
         - id: resource-service
           uri: lb://RESOURCE-SERVICE
+          metadata:
+            connect-timeout: 1000
           predicates:
             - Path=/resources/**
           filters:
             - StripPrefix=1
+            - name: Retry
+              args:
+                retries: 4
+                methods: GET
+                series: ""
+                exceptions: java.net.ConnectException, java.net.NoRouteToHostException
         - id: analytics-service
           uri: lb://ANALYTICS-SERVICE
           predicates:
@@ -104,6 +120,8 @@ reverde:
       - /recovery/**
       - /fire-risk/**
       - /analytics/**
+      - /volunteers/**
+      - /resources/**
       # Forest: guests only get the map (map data and the zone list). The rest needs a login, reads included, so that
       # the service knows who is asking (own pending observations, the officers' review list).
       - /forests/api/biodiversity-observations/**
@@ -135,6 +153,12 @@ reverde:
       - /incidents/hello
       - /incidents/v3/api-docs
       - /incidents/v3/api-docs/**
+      - /volunteers/hello
+      - /volunteers/v3/api-docs
+      - /volunteers/v3/api-docs/**
+      - /resources/hello
+      - /resources/v3/api-docs
+      - /resources/v3/api-docs/**
       - /analytics/hello
       - /analytics/health
       - /analytics/openapi.json

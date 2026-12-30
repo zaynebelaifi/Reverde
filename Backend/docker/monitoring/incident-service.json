@@ -228,7 +228,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (copy) (rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[30s])) * 60",
+          "expr": "sum by (copy) (rate(http_server_requests_seconds_count{job=\"incident-service\",uri!~\"/actuator.*\"}[30s])) * 60",
           "legendFormat": "{{copy}}"
         }
       ],
@@ -280,7 +280,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(http_server_requests_seconds_sum{uri!~\"/actuator.*\"}[30s])) / (sum(rate(http_server_requests_seconds_count{uri!~\"/actuator.*\"}[30s])) > 0)",
+          "expr": "sum(rate(http_server_requests_seconds_sum{job=\"incident-service\",uri!~\"/actuator.*\"}[30s])) / (sum(rate(http_server_requests_seconds_count{job=\"incident-service\",uri!~\"/actuator.*\"}[30s])) > 0)",
           "legendFormat": "Average"
         }
       ],
@@ -332,7 +332,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(http_server_requests_seconds_count{uri!~\"/actuator.*\",status=~\"4..\"}[30s])) or vector(0)) * 60",
+          "expr": "(sum(rate(http_server_requests_seconds_count{job=\"incident-service\",uri!~\"/actuator.*\",status=~\"4..\"}[30s])) or vector(0)) * 60",
           "legendFormat": "Refused (4xx)"
         },
         {
@@ -341,7 +341,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(rate(http_server_requests_seconds_count{uri!~\"/actuator.*\",status=~\"5..\"}[30s])) or vector(0)) * 60",
+          "expr": "(sum(rate(http_server_requests_seconds_count{job=\"incident-service\",uri!~\"/actuator.*\",status=~\"5..\"}[30s])) or vector(0)) * 60",
           "legendFormat": "Errors (5xx)"
         }
       ],
@@ -424,7 +424,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (copy) (jvm_memory_used_bytes{area=\"heap\"})",
+          "expr": "sum by (copy) (jvm_memory_used_bytes{job=\"incident-service\",area=\"heap\"})",
           "legendFormat": "{{copy}}"
         }
       ],

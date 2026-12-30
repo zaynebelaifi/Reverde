@@ -6,6 +6,15 @@ spring:
     import: optional:file:./.env[.properties],optional:file:./volunteer-service/.env[.properties],optional:file:./Backend/volunteer-service/.env[.properties]
   application:
     name: volunteer-service
+  # OpenFeign: a slow recovery-service must not keep an activity request waiting
+  cloud:
+    openfeign:
+      client:
+        config:
+          recovery-service:
+            connectTimeout: 2000
+            readTimeout: 3000
+            loggerLevel: basic
   datasource:
     url: ${VOLUNTEER_DB_URL:jdbc:postgresql://localhost:5432/volunteer_db}
     username: ${VOLUNTEER_DB_USER:reverde}
@@ -25,6 +34,7 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    connection-timeout: 3s
     listener:
       simple:
         default-requeue-rejected: false
@@ -46,8 +56,9 @@ reverde:
   security:
     client-secret: ${VOLUNTEER_OAUTH_CLIENT_SECRET:}
     token-uri: ${SECURITY_TOKEN_URI:http://localhost:8180/realms/reverde/protocol/openid-connect/token}
+    admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8180}
+    realm: reverde
   recovery:
-    base-url: ${RECOVERY_BASE_URL:http://recovery-service}
     validation-enabled: ${RECOVERY_VALIDATION_ENABLED:true}
   events:
     enabled: ${VOLUNTEER_EVENTS_ENABLED:true}
@@ -57,6 +68,9 @@ reverde:
     project-created-queue: volunteers.recovery-project-created
     project-created-routing-key: recovery.project.created
 management:
+  metrics:
+    tags:
+      copy: ${HOSTNAME:local}
   health:
     rabbit:
       enabled: false

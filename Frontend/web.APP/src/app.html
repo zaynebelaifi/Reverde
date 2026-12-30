@@ -25,7 +25,8 @@
   @if(view()==='forest'){
    <section class="page"><app-forest-workspace></app-forest-workspace></section>
   } @else if(view()==='volunteers'){
-   <section class="page"><app-volunteer-workspace></app-volunteer-workspace></section>
+   @if(auth.canReview()){<section class="page"><app-volunteer-workspace></app-volunteer-workspace></section>}
+   @else {<section class="page"><app-volunteer-portal></app-volunteer-portal></section>}
   } @else if(view()==='resources'){
    <section class="page"><app-resource-workspace></app-resource-workspace></section>
   } @else if(view()==='incidents'){

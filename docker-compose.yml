@@ -10,16 +10,21 @@ x-service: &service
 
 x-health: &health
   interval: 10s
-  timeout: 5s
+  timeout: 15s
   retries: 30
-  start_period: 30s
+  start_period: 120s
 
 x-common: &common
   EUREKA_URL: http://eureka-server:8761/eureka/
   RABBITMQ_HOST: rabbitmq
   SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
   SECURITY_TOKEN_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/token
+  KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8180
   JAVA_TOOL_OPTIONS: -Xmx256m
+  # A service sees a new or restarted one after 5 seconds instead of 30.
+  EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: 5
+  # The current address is published, so a rebuilt service is reached at once (host names are cached for minutes).
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
 
 services:
   db-setup:
@@ -35,6 +40,21 @@ services:
       - incident-secrets:/secrets
     depends_on:
       resource-db:
+        condition: service_healthy
+
+  # Prepares an older forest_db for the forest-biodiversity-service migrations. Does nothing on a new database.
+  forest-db-setup:
+    image: postgis/postgis:16-3.4
+    entrypoint: ["sh", "/prepare-forest-data.sh"]
+    environment:
+      PGHOST: forest-db
+      PGDATABASE: ${FOREST_DB_NAME:-forest_db}
+      PGUSER: ${FOREST_DB_USER:-reverde}
+      PGPASSWORD: ${FOREST_DB_PASSWORD:-reverde}
+    volumes:
+      - ./Backend/docker/prepare-forest-data.sh:/prepare-forest-data.sh:ro
+    depends_on:
+      forest-db:
         condition: service_healthy
 
   keycloak-setup:
@@ -73,7 +93,6 @@ services:
     environment:
       <<: *common
       SERVICE_HOST: api-gateway
-      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: 5
       KEYCLOAK_URL: http://keycloak:8180
     ports:
       - "18080:18080"
@@ -99,8 +118,8 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      forest-db:
-        condition: service_healthy
+      forest-db-setup:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
     healthcheck:
@@ -132,7 +151,6 @@ services:
     image: reverde/incident-service
     environment:
       <<: *common
-      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
       EUREKA_INSTANCE_INSTANCE_ID: incident-service:$${HOSTNAME}
       EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: 5
       EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: 10
@@ -191,7 +209,11 @@ services:
     image: reverde/volunteer-service
     environment:
       <<: *common
-      SERVICE_HOST: volunteer-service
+      EUREKA_INSTANCE_INSTANCE_ID: volunteer-service:$${HOSTNAME}
+      EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: 5
+      EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: 10
+      MANAGEMENT_SERVER_PORT: 9085
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
       VOLUNTEER_DB_URL: jdbc:postgresql://resource-db:5432/volunteer_db
       SPRING_CONFIG_IMPORT: file:/config/.env[.properties]
     volumes:
@@ -217,7 +239,11 @@ services:
     image: reverde/resource-service
     environment:
       <<: *common
-      SERVICE_HOST: resource-service
+      EUREKA_INSTANCE_INSTANCE_ID: resource-service:$${HOSTNAME}
+      EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: 5
+      EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: 10
+      MANAGEMENT_SERVER_PORT: 9086
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
       RESOURCE_DB_URL: jdbc:postgresql://resource-db:5432/resource_db
       SPRING_CONFIG_IMPORT: file:/config/.env[.properties]
     volumes:
@@ -250,6 +276,22 @@ services:
       <<: *health
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/hello', timeout=4)"]
 
+  # The website in Docker: no Node.js needed on the PC. Not started by default, because `npm start` uses the same port.
+  web:
+    <<: *service
+    build: ./Frontend
+    image: reverde/web
+    profiles: [web]
+    ports:
+      - "4200:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      start_period: 5s
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+
   prometheus:
     <<: *service
     image: prom/prometheus:v2.55.1
@@ -281,6 +323,7 @@ services:
       - ./Backend/docker/monitoring/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
       - ./Backend/docker/monitoring/incident-service.json:/etc/grafana/dashboards/incident-service.json:ro
       - ./Backend/docker/monitoring/fire-risk-service.json:/etc/grafana/dashboards/fire-risk-service.json:ro
+      - ./Backend/docker/monitoring/volunteer-resource.json:/etc/grafana/dashboards/volunteer-resource.json:ro
 
 volumes:
   incident-secrets:

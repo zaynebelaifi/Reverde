@@ -13,7 +13,7 @@ recovery-service, which stays the owner of the projects.
 | 1 | Sync REST, through Eureka | volunteer-service → recovery-service | `GET /projects/{projectId}` | Refuse an activity linked to a project that does not exist |
 | 2 | Sync REST, through the gateway | web / mobile client → recovery-service | `GET /recovery/projects` | Fill the project picker of the activity form |
 | 3 | Async, RabbitMQ | volunteer-service → any subscriber | `VolunteerRegistered`, key `volunteer.registered` | Announce a registration on a project activity |
-| 4 | Async, RabbitMQ | recovery-service → volunteer-service | `RecoveryProjectCreated`, key `recovery.project.created` | Ready consumer, used when recovery-service publishes it |
+| 4 | Async, RabbitMQ | recovery-service → volunteer-service | `RecoveryProjectCreated`, key `recovery.project.created` | Keep a local list of the projects (published by recovery-service when a project is created) |
 
 ```
  web / mobile ──(2) GET /recovery/projects──▶ api-gateway ──▶ recovery-service
@@ -56,7 +56,8 @@ Through the gateway the same endpoint is `GET http://localhost:18080/recovery/pr
 
 * When: in `POST /api/activities` and `PUT /api/activities/{id}`, **before** anything is saved,
   only if `recoveryProjectId` is given (an activity may be general).
-* How: `RecoveryProjectClient`, a `@LoadBalanced RestClient`. `http://recovery-service` is resolved by **Eureka**:
+* How: the **OpenFeign** interface `RecoveryServiceApi` (`@FeignClient(name = "recovery-service")`), wrapped by
+  `RecoveryProjectClient`, which turns its errors into 404 / 503. The name is resolved by **Eureka**:
   no host or port is written in the code. Timeouts: connect 2 s, read 3 s.
 * Type: `recoveryProjectId` is a **UUID**, the same type as `RecoveryProject.id`. A number (old format, e.g. `45`) is
   rejected with 400.
@@ -118,8 +119,8 @@ dead-letter queue `volunteers.recovery-project-created.dlq`. Same payload as the
 * Deduplicated by `eventId` (table `processed_event`, same transaction).
 * Missing `eventId`, project id or name → rejected without requeue → dead-letter queue.
 
-recovery-service does not publish this event today; the consumer is ready for when its owner adds it.
-The synchronous flow above does not depend on it.
+recovery-service publishes this event through its outbox table when a project is created (resource-service receives
+its own copy in another queue). The synchronous flow above does not depend on it.
 
 Switch: `VOLUNTEER_EVENTS_ENABLED` (default `true`). RabbitMQ health is not part of `/actuator/health`, so a broker
 outage does not mark volunteer-service DOWN in Eureka.
@@ -132,13 +133,17 @@ outage does not mark volunteer-service DOWN in Eureka.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET, POST | `/api/volunteers` | List / create a volunteer |
-| GET, PUT, DELETE | `/api/volunteers/{id}` | Read / update / delete a volunteer without registrations |
-| GET, POST | `/api/activities` | List (filter `recoveryProjectId`) / create; project checked with recovery-service |
-| GET, PUT, DELETE | `/api/activities/{id}` | Read / update (project checked again) / delete without registrations |
-| GET, POST | `/api/registrations` | List (filter `volunteerId`, `activityId`) / register; publishes `VolunteerRegistered` |
-| PUT, DELETE | `/api/registrations/{id}` | Mark attendance / cancel |
-| GET | `/api/recovery-projects` | Projects received through `RecoveryProjectCreated` |
+| GET, POST | `/api/volunteers/me` | Read or create the current volunteer profile and activate the Keycloak VOLUNTEER role |
+| GET, POST | `/api/registrations/me` | Read own enrollments / enroll using `{activityId}` |
+| GET, DELETE | `/api/registrations/me/{id}` | Read / cancel the current volunteer's own enrollment |
+| GET | `/api/activities` | List activities with location, capacity and live enrollment counts |
+| GET | `/api/activities/{id}` | Read one activity and its current capacity |
+| GET, POST | `/api/volunteers` | Officer-only list / create volunteer profiles |
+| GET, PUT, DELETE | `/api/volunteers/{id}` | Officer-only profile management |
+| POST, PUT, DELETE | `/api/activities`, `/api/activities/{id}` | Officer-only activity management; linked projects checked with recovery-service |
+| GET, POST | `/api/registrations` | Officer-only list / register; publishes `VolunteerRegistered` |
+| GET, PUT, DELETE | `/api/registrations/{id}` | Officer-only read / attendance update / cancellation |
+| GET | `/api/recovery-projects` | Projects received through `RecoveryProjectCreated`; consumed project read model |
 | GET | `/hello` | Service identity |
 
 ### recovery-service (gateway prefix `/recovery`, owned by MS4, unchanged)

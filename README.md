@@ -5,22 +5,14 @@ organises the recovery with volunteers and equipment.
 
 ## Run the project
 
-You need Docker Desktop and Node.js. From this folder:
+You only need Docker Desktop, with about 8 GB of memory for Docker and 25 GB of free disk. From this folder:
 
 ```powershell
-docker compose up -d --build
+docker compose --profile web up -d --build
 ```
 
-This starts the databases, Keycloak, RabbitMQ, Eureka, the Gateway and the 7 microservices. The first build takes a while.
-After a start, wait about two minutes for the Gateway to find every service.
-
-Then start the website:
-
-```powershell
-cd Frontend
-npm ci
-npm start
-```
+This starts the databases, Keycloak, RabbitMQ, Eureka, the Gateway, the 7 microservices and the website. The first build
+takes a while. After a start, wait about two minutes for the Gateway to find every service.
 
 Open http://localhost:4200. More details are in [DOCKER.md](DOCKER.md). To run the services without Docker, see
 [RUN-LOCAL.md](RUN-LOCAL.md).
@@ -55,8 +47,18 @@ The microservices have no port on the PC. They are reached through the Gateway:
 | Role | Account | What it can do |
 |---|---|---|
 | ADMIN | `admin@reverde.tn` / `admin` | Everything, and manage the accounts in Keycloak |
-| REPORTER | On the website, choose **Create one** under the sign-in button | Report fires, and see their own reports |
-| OFFICER | Create an account, then the admin gives it the `OFFICER` role in Keycloak | Verify incidents and plan the recovery |
+| OFFICER | `officer@reverde.tn` / `officer123` | Verify incidents, plan the recovery, manage equipment and activities |
+| VOLUNTEER | `volunteer@reverde.tn` / `volunteer123` | Browse recovery projects and enroll in field activities |
+| REPORTER | `reporter@reverde.tn` / `reporter123` | Report fires, and see their own reports |
+
+`admin@reverde.tn` always exists. Create the other three once, when the project is running:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Backend\scripts\Add-DemoAccounts.ps1
+```
+
+The volunteer signs in, opens **Volunteer coordination** and chooses **Join the volunteer team** once. Anyone can also create
+their own account with **Create one** under the sign-in button; it starts as REPORTER.
 
 To give a role: http://localhost:8180/admin/reverde/console/, then *Users*, the user, *Role mapping*. The user signs out and
 in again. These passwords are for local development only.
@@ -83,6 +85,8 @@ in again. These passwords are for local development only.
 
 ## Documentation
 
+- [Volunteer and Resource services, task by task](documentation/volunteer-and-resource-services.md)
+- [Deployment: cloud with HTTPS, and Kubernetes](documentation/deployment.md)
 - [Final architecture and sequence diagrams](documentation/diagrams/checkpoint-2.md)
 - [Postman collections](documentation/postman)
 - [Keycloak realm export](documentation/keycloak/reverde-realm.json), without passwords or secrets

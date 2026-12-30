@@ -1,0 +1,80 @@
+name: Resource service
+
+on:
+  push:
+    paths:
+      - Backend/resource-service/**
+      - Backend/docker/resource-service.Dockerfile
+      - .github/workflows/resource-service.yml
+  pull_request:
+    paths:
+      - Backend/resource-service/**
+      - Backend/docker/resource-service.Dockerfile
+      - .github/workflows/resource-service.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RESOURCE_DB_USER: resource_app
+  RESOURCE_DB_PASSWORD: ci-only
+
+defaults:
+  run:
+    working-directory: Backend/resource-service
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: Backend/resource-service/pom.xml
+      - name: Run the tests
+        run: mvn -B test
+      - name: Save the test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resource-test-reports
+          path: Backend/resource-service/target/surefire-reports
+          retention-days: 7
+
+  docker:
+    name: Docker image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t resource-service -f ../docker/resource-service.Dockerfile .
+      - name: Start it with PostgreSQL
+        run: |
+          docker network create ci
+          docker run -d --name db --network ci \
+            -e POSTGRES_DB=resource_db -e POSTGRES_USER="$RESOURCE_DB_USER" -e POSTGRES_PASSWORD="$RESOURCE_DB_PASSWORD" \
+            --health-cmd "pg_isready -h 127.0.0.1 -U $RESOURCE_DB_USER -d resource_db" --health-interval 2s postgres:16-alpine
+          timeout 60 sh -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" db)" = healthy ]; do sleep 2; done'
+          docker run -d --name resource --network ci -p 8086:8086 \
+            -e RESOURCE_DB_URL=jdbc:postgresql://db:5432/resource_db -e RESOURCE_DB_USER -e RESOURCE_DB_PASSWORD \
+            -e RESOURCE_EVENTS_ENABLED=false -e EUREKA_CLIENT_ENABLED=false resource-service
+      - name: Check that it answers
+        run: |
+          timeout 90 sh -c 'until curl -fsS http://localhost:8086/hello; do sleep 3; done'
+          curl -fsS http://localhost:8086/v3/api-docs | grep -q '"bearerAuth"'
+          curl -fsS -H 'X-User-Id: ci' -H 'X-User-Role: OFFICER' http://localhost:8086/api/equipment
+          curl -fsS -o /tmp/list.pdf -H 'X-User-Id: ci' -H 'X-User-Role: OFFICER' http://localhost:8086/api/equipment/export
+          head -c 5 /tmp/list.pdf | grep -q '%PDF-'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8086/api/equipment)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H 'X-User-Id: ci' -H 'X-User-Role: REPORTER' http://localhost:8086/api/equipment/1)" = 403
+      - name: Show the logs if it failed
+        if: failure()
+        run: docker logs resource

@@ -8,10 +8,12 @@ import com.reverde.resource.exception.ResourceNotFoundException;
 import com.reverde.resource.mapper.ResourceMapper;
 import com.reverde.resource.repository.EquipmentRepository;
 import com.reverde.resource.repository.ResourceCategoryRepository;
+import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 @Transactional(readOnly = true)
@@ -25,10 +27,31 @@ public class ResourceCategoryService {
         this.equipment = equipment;
     }
 
-    public List<CategoryResponse> findAll() {
+    /** Every category; the optional text is looked for in the name and description. sort is "field,asc" or "field,desc". */
+    public List<CategoryResponse> findAll(String search, String sort) {
+        String text = search == null ? "" : search.trim().toLowerCase();
         return categories.findAll(Sort.by("name")).stream()
+                .filter(c -> c.getName().toLowerCase().contains(text)
+                        || (c.getDescription() != null && c.getDescription().toLowerCase().contains(text)))
                 .map(c -> ResourceMapper.toResponse(c, equipment.countByCategoryId(c.getId())))
+                .sorted(comparator(sort))
                 .toList();
+    }
+
+    /** In memory, because equipmentCount is calculated. An unknown field is a 400. */
+    private static Comparator<CategoryResponse> comparator(String sort) {
+        String[] parts = (StringUtils.hasText(sort) ? sort.trim() : "name,asc").split(",", -1);
+        Comparator<CategoryResponse> order = switch (parts[0]) {
+            case "name" -> Comparator.comparing(CategoryResponse::name, String.CASE_INSENSITIVE_ORDER);
+            case "equipmentCount" -> Comparator.comparing(CategoryResponse::equipmentCount);
+            case "createdAt" -> Comparator.comparing(CategoryResponse::createdAt);
+            default -> throw new IllegalArgumentException("Cannot sort by '" + parts[0] + "'");
+        };
+        String direction = parts.length > 1 ? parts[1].toLowerCase() : "asc";
+        if (parts.length > 2 || !(direction.equals("asc") || direction.equals("desc"))) {
+            throw new IllegalArgumentException("Cannot sort by '" + sort + "'");
+        }
+        return direction.equals("desc") ? order.reversed() : order;
     }
 
     public CategoryResponse findById(Long id) {

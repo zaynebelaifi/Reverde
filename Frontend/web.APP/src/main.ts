@@ -11,6 +11,7 @@ import { ResourceWorkspace } from './resources/resource-workspace';
 import { IncidentWorkspace } from './incidents/incident-workspace';
 import { ForestWorkspace } from './forest/forest-workspace';
 import { VolunteerWorkspace } from './volunteers/volunteer-workspace';
+import { VolunteerPortal } from './volunteers/volunteer-portal';
 
 type View = 'overview' | 'recovery' | 'resources' | 'fire-risk' | 'incidents' | 'forest' | 'volunteers';
 /** Modules that already ship a business workspace, keyed by service id. */
@@ -26,11 +27,12 @@ const WORKSPACES: Record<string, View> = {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, FireRiskWorkspace, ResourceWorkspace, IncidentWorkspace, ForestWorkspace, VolunteerWorkspace, RecoveryWorkspace],
+  imports: [CommonModule, FormsModule, FireRiskWorkspace, ResourceWorkspace, IncidentWorkspace, ForestWorkspace, VolunteerWorkspace, VolunteerPortal, RecoveryWorkspace],
   templateUrl: './app.html'
 })
 class App implements OnInit {
   readonly api = inject(GatewayApi);
+  readonly auth = inject(AuthSession);
   readonly recovery = this.api.modules.find(module => module.id === 'recovery-service')!;
   readonly selected = signal<ModuleInfo>(this.api.modules[2]);
   readonly view = signal<View>('overview');

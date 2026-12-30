@@ -1,0 +1,34 @@
+# Settings shared by the microservices.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reverde-config
+data:
+  JAVA_TOOL_OPTIONS: -Xmx256m
+  EUREKA_URL: http://eureka-server:8761/eureka/
+  EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+  EUREKA_INSTANCE_LEASE_RENEWAL_INTERVAL_IN_SECONDS: "5"
+  EUREKA_INSTANCE_LEASE_EXPIRATION_DURATION_IN_SECONDS: "10"
+  EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  KEYCLOAK_URL: http://keycloak:8180
+  KEYCLOAK_ADMIN_BASE_URL: http://keycloak:8180
+  SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
+  REVERDE_SECURITY_JWK_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/certs
+  SECURITY_TOKEN_URI: http://keycloak:8180/realms/reverde/protocol/openid-connect/token
+  # Public address of Keycloak, as the browser sees it. In the cloud, change both lines and KC_HOSTNAME (infrastructure.yaml).
+  SECURITY_ISSUER_URI: http://localhost:8180/realms/reverde
+  REVERDE_SECURITY_ISSUER: http://localhost:8180/realms/reverde
+---
+# Local demonstration values, the same as docker-compose.yml. Replace them before opening a cluster to the Internet.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: reverde-secrets
+stringData:
+  postgres-password: reverde
+  recovery-password: recovery
+  fire-risk-password: fire_risk_dev
+  app-password.txt: change-me-incident
+  keycloak-admin-password: admin

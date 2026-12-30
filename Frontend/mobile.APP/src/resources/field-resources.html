@@ -1,3 +1,4 @@
+@if (!auth.user()) {<app-login-panel eyebrow="EQUIPMENT &amp; RESOURCES · REVERDE" purpose="see the equipment inventory and its allocations." note="Every account can read the inventory. Officers and administrators allocate and change it."></app-login-panel>} @else {
 <div class="mobile-page">
  <div class="mobile-eyebrow">EQUIPMENT &amp; RESOURCES</div>
  <h1>Gear for the field.<br><span>Where it is needed.</span></h1>
@@ -22,6 +23,8 @@
  @if (section() === 'stock') {
   <ion-searchbar placeholder="Search equipment" [(ngModel)]="query" (ionInput)="search()" [debounce]="0" aria-label="Search equipment"></ion-searchbar>
   <button class="fr-filter" [class.on]="lowOnly" (click)="toggleLow()">{{lowOnly ? '✓ ' : ''}}Low stock only</button>
+  <select class="fr-filter" aria-label="Sort equipment" [(ngModel)]="sort" (ngModelChange)="load()"><option value="name,asc">Name A–Z</option><option value="quantity,asc">Lowest stock</option><option value="quantity,desc">Highest stock</option><option value="createdAt,desc">Newest</option></select>
+  <button class="fr-filter" (click)="exportPdf('equipment')" [disabled]="exporting()">{{exporting() ? 'Preparing…' : '⭳ Export PDF'}}</button>
   @for (e of items(); track e.id) {
    <button class="fr-item" (click)="open(e)">
     <span class="fr-qty" [class.warn]="e.lowStock">{{e.quantity}}</span>
@@ -32,13 +35,16 @@
   } @empty {@if (!loading()) {<p class="hint center">No equipment found.</p>}}
   @if (loading() && !items().length) {<p class="hint center">Loading equipment…</p>}
  } @else {
+  <ion-searchbar placeholder="Search equipment or notes" [(ngModel)]="allocationQuery" (ionInput)="search()" [debounce]="0" aria-label="Search allocations"></ion-searchbar>
+  <select class="fr-filter" aria-label="Sort allocations" [(ngModel)]="allocationSort" (ngModelChange)="load()"><option value="allocatedOn,desc">Latest date</option><option value="allocatedOn,asc">Earliest date</option><option value="equipment.name,asc">Equipment A–Z</option><option value="quantity,desc">Most units</option></select>
+  <button class="fr-filter" (click)="exportPdf('allocations')" [disabled]="exporting()">{{exporting() ? 'Preparing…' : '⭳ Export PDF'}}</button>
   @for (a of active(); track a.id) {
    <div class="fr-item static">
     <span class="fr-qty">{{a.quantity}}</span>
     <span class="fr-copy"><strong>{{a.equipmentName}}</strong><small>{{a.recoveryProjectId ? projectName(a.recoveryProjectId) : 'No project'}} · since {{a.allocatedOn | date:'mediumDate'}}</small>@if (a.notes) {<small>{{a.notes}}</small>}</span>
-    <ion-button size="small" fill="outline" (click)="giveBack(a)" [disabled]="saving()">Return</ion-button>
+    @if (auth.canReview()) {<ion-button size="small" fill="outline" (click)="giveBack(a)" [disabled]="saving()">Return</ion-button>}
    </div>
-  } @empty {<p class="hint center">No equipment is currently in the field.</p>}
+  } @empty {<p class="hint center">{{allocationQuery.trim() ? 'No allocation matches this search.' : 'No equipment is currently in the field.'}}</p>}
  }
 </div>
 
@@ -52,9 +58,9 @@
     @if (sheet.item.description) {<p class="hint">{{sheet.item.description}}</p>}
     <dl class="fr-facts"><div><dt>In stock</dt><dd [class.warn]="sheet.item.lowStock">{{sheet.item.quantity}}</dd></div><div><dt>Minimum</dt><dd>{{sheet.item.minimumStock}}</dd></div><div><dt>Condition</dt><dd class="small">{{conditionLabel(sheet.item.condition)}}</dd></div></dl>
     <p class="hint">📍 {{sheet.item.location || 'No location recorded'}}</p>
-    <ion-button expand="block" (click)="startAllocation(sheet.item)" [disabled]="!sheet.item.quantity || !isAllocatable(sheet.item.condition)">Allocate to a project</ion-button>
+    @if (auth.canReview()) {<ion-button expand="block" (click)="startAllocation(sheet.item)" [disabled]="!sheet.item.quantity || !isAllocatable(sheet.item.condition)">Allocate to a project</ion-button>
     @if (!isAllocatable(sheet.item.condition)) {<p class="hint center">This equipment needs repair or is out of service.</p>}
-    <ion-button expand="block" fill="outline" (click)="startRestock(sheet.item)">Record a delivery</ion-button>
+    <ion-button expand="block" fill="outline" (click)="startRestock(sheet.item)">Record a delivery</ion-button>} @else {<p class="hint center">Officers allocate and restock equipment.</p>}
    }
    @case ('allocate') {
     <div class="mobile-eyebrow">ALLOCATE</div><h2>{{sheet.item.name}}</h2><p class="hint">{{sheet.item.quantity}} unit(s) available.</p>
@@ -76,4 +82,5 @@
    }
   }
  </div>
+}
 }

@@ -1,0 +1,4 @@
+# Scripts that run inside Linux containers or on Linux/macOS need LF line endings on every PC.
+*.sh text eol=lf
+mvnw text eol=lf
+*.ttf binary

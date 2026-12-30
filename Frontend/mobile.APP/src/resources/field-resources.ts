@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonButton, IonInput, IonSearchbar, IonTextarea } from '@ionic/angular';
 import { AuthSession } from '../../../shared/auth-session';
+import { LoginPanel } from '../../../shared/login-panel';
 import { ResourceApi, ResourceError } from '../../../shared/resource-api';
 import {
   Allocation, AllocationRequest, Equipment, InventoryStats, RecoveryProjectRef, conditionLabel, emptyAllocation, isAllocatable, projectLabel,
@@ -16,7 +17,7 @@ type Sheet = { kind: 'equipment'; item: Equipment } | { kind: 'allocate'; item: 
 @Component({
   selector: 'app-field-resources',
   standalone: true,
-  imports: [CommonModule, FormsModule, IonButton, IonInput, IonSearchbar, IonTextarea],
+  imports: [CommonModule, FormsModule, LoginPanel, IonButton, IonInput, IonSearchbar, IonTextarea],
   templateUrl: './field-resources.html',
   styleUrl: './field-resources.css'
 })
@@ -46,20 +47,24 @@ export class FieldResources implements OnInit {
 
   query = '';
   lowOnly = false;
+  sort = 'name,asc';
+  allocationQuery = '';
+  allocationSort = 'allocatedOn,desc';
+  readonly exporting = signal(false);
   allocation: AllocationRequest = emptyAllocation();
   stock = { delta: 1 as number | null, reason: '' };
   private timer?: ReturnType<typeof setTimeout>;
   private noticeTimer?: ReturnType<typeof setTimeout>;
 
-  async ngOnInit() { await this.load(); }
+  async ngOnInit() { if (this.auth.user()) await this.load(); }
 
   async load() {
     this.loading.set(true); this.error.set('');
     try {
       const [stats, items, active] = await Promise.all([
         this.api.stats(),
-        this.api.equipment({ name: this.query, lowStock: this.lowOnly, size: 100, sort: 'name,asc' }),
-        this.api.allocations({ status: 'ACTIVE', size: 50, sort: 'allocatedOn,desc' })
+        this.api.equipment({ name: this.query, lowStock: this.lowOnly, size: 100, sort: this.sort }),
+        this.api.allocations({ status: 'ACTIVE', search: this.allocationQuery, size: 50, sort: this.allocationSort })
       ]);
       this.stats.set(stats); this.items.set(items.content); this.active.set(active.content);
       void this.loadProjects();
@@ -74,6 +79,15 @@ export class FieldResources implements OnInit {
     }
   }
   search() { clearTimeout(this.timer); this.timer = setTimeout(() => this.load(), 300); }
+  /** PDF of the records that match the search of the section, made by resource-service. */
+  async exportPdf(list: 'equipment' | 'allocations') {
+    this.exporting.set(true); this.error.set('');
+    try {
+      if (list === 'equipment') await this.api.exportEquipment({ name: this.query, lowStock: this.lowOnly, sort: this.sort });
+      else await this.api.exportAllocations({ status: 'ACTIVE', search: this.allocationQuery, sort: this.allocationSort });
+    } catch (error) { this.error.set(error instanceof Error ? error.message : 'The PDF could not be made.'); }
+    finally { this.exporting.set(false); }
+  }
   toggleLow() { this.lowOnly = !this.lowOnly; this.load(); }
 
   open(item: Equipment) { this.sheetError.set(''); this.sheet.set({ kind: 'equipment', item }); }

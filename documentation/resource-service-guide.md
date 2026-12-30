@@ -45,22 +45,23 @@ Why publish after commit? So no consumer ever receives an event about an allocat
 
 ## 6. Frontend (Angular web + Ionic mobile)
 - `shared/resource-api.ts`: one typed client for both apps, always through the Gateway (`/resources/...`), never the service port.
-- **Web** (`http://localhost:4200/#/resources`): Dashboard, Equipment, Allocations and Categories tabs. Every CRUD operation, stock adjustment, allocation life cycle, filters, sorting and paging.
+- **Web** (`http://localhost:4200/#/resources`): Dashboard, Equipment, Allocations and Categories tabs. Every CRUD operation, stock adjustment, allocation life cycle, search, filters, sorting, paging and PDF export.
 - **Mobile** (`http://localhost:8100`, **Equipment** tab): field view to check stock, allocate, record a delivery and return equipment.
 - Business errors from the API (409, 400, 404) are displayed as readable messages; destructive actions ask for confirmation.
 
 ## 7. Demo (5 minutes)
-1. Run `run-all.bat` (it starts PostgreSQL too), then show Eureka (RESOURCE-SERVICE and API-GATEWAY are `UP`).
-2. Open the centralized Swagger, pick *Equipment & Resources*, run `GET /api/equipment/stats` (Try it out sends it to `/resources/api/equipment/stats`).
+1. Run `docker compose --profile web up -d --build` from the project root, then show Eureka (RESOURCE-SERVICE and API-GATEWAY are `UP`).
+2. Open the centralized Swagger, pick *Equipment & Resources*, click **Authorize** and paste an officer's access token (without it every call answers 401), run `GET /api/equipment/stats` (Try it out sends it to `/resources/api/equipment/stats`).
 3. `POST /resources/api/resource-allocations` with `{"equipmentId":1,"recoveryProjectId":"<uuid of a project created in recovery>","quantity":3}` → 201, then show that the stock went down.
 4. Same request with `"quantity":999` → 409 Insufficient stock.
 5. `POST /resources/api/resource-allocations/{id}/return` → the stock goes back up.
 6. `GET /resources/api/equipment/low-stock` → the alerts.
-7. Frontend: `cd Frontend; npm start`, open `http://localhost:4200`, click **Check all services** (7/7), then **Equipment & resources**:
+7. Frontend: open `http://localhost:4200`, click **Check all services** (7/7), then **Equipment & resources**:
    dashboard → add an item → allocate more than available (409 shown) → allocate 3 → return it → stock is back.
 8. Mobile: `npm run start:mobile`, open `http://localhost:8100` (phone size), **Equipment** tab → allocate and return from the field.
 
 ## 8. Likely questions
+- *Who can change the stock?* Only an OFFICER or ADMIN (403 otherwise). Any signed-in user can read; without a token the Gateway answers 401.
 - *Why one database per service?* Independence: each service owns its data and can evolve or be deployed on its own.
 - *What happens if recovery-service is down?* An allocation linked to a project is refused with 503 (nothing saved); inventory, stock and allocations without a project keep working.
 - *What if a message arrives twice?* Each event has an `eventId`, stored in `processed_event` in the same transaction: the second copy is skipped.
