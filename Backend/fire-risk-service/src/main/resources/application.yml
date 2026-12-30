@@ -44,10 +44,13 @@ eureka:
     prefer-ip-address: false
     instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
 management:
+  metrics:
+    tags:
+      copy: ${HOSTNAME:local}
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   info:
     env:
       enabled: true

@@ -57,3 +57,15 @@ Normal local connections all use `localhost:5432` with distinct database names. 
 Fire Risk container is available only through the `legacy-databases` Compose profile for rollback;
 its volume is retained. Avoid `docker compose down -v`, which removes database storage.
 `recovery-service/docker-compose.yml` remains an optional standalone deployment, not the default shared setup.
+
+## Monitoring (optional)
+
+From the repository root, start the full stack with the monitoring profile enabled:
+
+```powershell
+docker compose --profile monitoring up --build -d
+```
+
+Prometheus is available at `http://localhost:9090`; Grafana is at `http://localhost:3000`.
+The Grafana dashboards include Incident Service and Fire Risk & Weather. Prometheus scrapes
+Incident Service on its management port and Fire Risk on port 8082 inside the Compose network.

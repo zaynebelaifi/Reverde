@@ -8,3 +8,10 @@ scrape_configs:
         type: A
         port: 9083
         refresh_interval: 5s
+  - job_name: fire-risk-service
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: [fire-risk-service]
+        type: A
+        port: 8082
+        refresh_interval: 5s
