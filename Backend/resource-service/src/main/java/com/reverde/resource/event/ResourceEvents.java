@@ -11,7 +11,7 @@ public final class ResourceEvents {
 
     private ResourceEvents() { }
 
-    /** Published by resource-service. Routing key {@code resource.allocated}; consumed by recovery-service. */
+    /** Published by resource-service. Routing key {@code resource.allocated}; open to any subscriber. */
     public record ResourceAllocated(
             String eventId,
             String type,

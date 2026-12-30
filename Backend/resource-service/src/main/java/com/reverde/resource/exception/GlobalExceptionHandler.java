@@ -7,14 +7,21 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.ErrorResponseException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** Returns every error as an RFC 7807 "application/problem+json" body. */
 @RestControllerAdvice
@@ -75,6 +82,22 @@ public class GlobalExceptionHandler {
         log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
         return problem(HttpStatus.CONFLICT, "Data integrity violation",
                 "The request violates a database constraint");
+    }
+
+    /** An unknown field in ?sort=. */
+    @ExceptionHandler(PropertyReferenceException.class)
+    ProblemDetail unknownSortField(PropertyReferenceException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Bad request", "Cannot sort by '" + ex.getPropertyName() + "'");
+    }
+
+    /** 401 and 403 from CallerInterceptor, unknown path 404, wrong method 405, wrong content type 415. */
+    @ExceptionHandler({ErrorResponseException.class, HttpRequestMethodNotSupportedException.class,
+            HttpMediaTypeNotSupportedException.class, NoResourceFoundException.class})
+    ResponseEntity<ProblemDetail> web(Exception ex) {
+        ErrorResponse error = (ErrorResponse) ex;
+        HttpStatus status = HttpStatus.valueOf(error.getStatusCode().value());
+        return ResponseEntity.status(status).headers(error.getHeaders())
+                .body(problem(status, status.getReasonPhrase(), error.getBody().getDetail()));
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {

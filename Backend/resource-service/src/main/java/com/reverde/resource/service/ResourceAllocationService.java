@@ -25,6 +25,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 /**
  * Allocation workflow (diagrams 15 and 16):
@@ -53,9 +54,16 @@ public class ResourceAllocationService {
         this.events = events;
     }
 
+    /** Paginated search; every filter is optional. The text is looked for in the equipment name and the notes. */
     public Page<AllocationResponse> search(Long equipmentId, UUID recoveryProjectId, AllocationStatus status,
-                                           Pageable pageable) {
+                                           String text, Pageable pageable) {
         Specification<ResourceAllocation> spec = Specification.where(null);
+        if (StringUtils.hasText(text)) {
+            String pattern = "%" + text.trim().toLowerCase() + "%";
+            spec = spec.and((root, q, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("equipment").get("name")), pattern),
+                    cb.like(cb.lower(root.get("notes")), pattern)));
+        }
         if (equipmentId != null) {
             spec = spec.and((root, q, cb) -> cb.equal(root.get("equipment").get("id"), equipmentId));
         }

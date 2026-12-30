@@ -59,6 +59,9 @@ eureka:
     prefer-ip-address: false
     instance-id: ${eureka.instance.hostname}:${spring.application.name}:${server.port}
 management:
+  metrics:
+    tags:
+      copy: ${HOSTNAME:local}
   endpoints:
     web:
       exposure:
