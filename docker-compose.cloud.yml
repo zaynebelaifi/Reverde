@@ -1,0 +1,50 @@
+# One server on the Internet, with HTTPS. Used on top of docker-compose.yml: see documentation/deployment.md
+#   docker compose -f docker-compose.yml -f docker-compose.cloud.yml --profile web up -d --build
+# Only the website (443) and Keycloak (8180) are public. Databases, RabbitMQ, Eureka and the Gateway stay inside.
+
+services:
+  web:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "8180:8180"
+    environment:
+      SITE_ADDRESS: ${REVERDE_DOMAIN:?Set REVERDE_DOMAIN in the .env file}
+    volumes:
+      - ./Backend/docker/cloud:/etc/caddy/extra:ro
+      - caddy-data:/data
+
+  keycloak:
+    ports: !reset []
+    environment:
+      KC_HOSTNAME: https://${REVERDE_DOMAIN}:8180
+      KC_PROXY_HEADERS: xforwarded
+      KC_HTTP_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in the .env file}
+
+  keycloak-setup:
+    environment:
+      PUBLIC_WEB_URL: https://${REVERDE_DOMAIN}
+
+  recovery-service:
+    environment:
+      SECURITY_ISSUER_URI: https://${REVERDE_DOMAIN}:8180/realms/reverde
+
+  incident-service:
+    environment:
+      SECURITY_ISSUER_URI: https://${REVERDE_DOMAIN}:8180/realms/reverde
+      REVERDE_SECURITY_ISSUER: https://${REVERDE_DOMAIN}:8180/realms/reverde   # for the calls of recovery-service
+
+  api-gateway:
+    ports: !reset []
+  eureka-server:
+    ports: !reset []
+  rabbitmq:
+    ports: !reset []
+  resource-db:
+    ports: !reset []
+  forest-db:
+    ports: !reset []
+
+volumes:
+  caddy-data:

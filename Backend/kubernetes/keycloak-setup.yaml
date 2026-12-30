@@ -1,0 +1,80 @@
+# Creates the Keycloak clients of recovery, volunteer and resource once, and keeps their secrets in the Secret
+# service-clients. One job, and not one step in each pod: several pods at the same time created duplicates.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: keycloak-setup
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: keycloak-setup
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["service-clients"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: keycloak-setup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: keycloak-setup
+subjects:
+  - kind: ServiceAccount
+    name: keycloak-setup
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: keycloak-setup
+spec:
+  ttlSecondsAfterFinished: 600
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        app: keycloak-setup
+    spec:
+      serviceAccountName: keycloak-setup
+      restartPolicy: OnFailure
+      containers:
+        - name: keycloak-setup
+          image: node:22-alpine
+          # --preserve-symlinks-main: the files of a ConfigMap are links, and the script writes next to its own folder.
+          command:
+            - sh
+            - -ec
+            - |
+              mkdir -p /backend/recovery-service /backend/resource-service /backend/volunteer-service
+              until node --preserve-symlinks-main /backend/scripts/Configure-RecoverySecurity.cjs --apply; do sleep 5; done
+              node /backend/scripts/save-clients.cjs
+          env:
+            - name: KEYCLOAK_URL
+              value: http://keycloak:8180
+            - name: KEYCLOAK_ADMIN_USER
+              value: admin
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: keycloak-admin-password
+            - name: NODE_EXTRA_CA_CERTS
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          volumeMounts:
+            - name: work
+              mountPath: /backend
+            - name: scripts
+              mountPath: /backend/scripts
+      volumes:
+        - name: work
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: setup-scripts

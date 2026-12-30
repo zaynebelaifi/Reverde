@@ -1,0 +1,26 @@
+# ReVerde on Kubernetes: kubectl apply -k Backend      (guide: documentation/deployment.md)
+# This file is here, and not in kubernetes/, so that it can reuse the Compose scripts and the Keycloak realm.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: reverde
+resources:
+  - kubernetes/namespace.yaml
+  - kubernetes/config.yaml
+  - kubernetes/infrastructure.yaml
+  - kubernetes/keycloak-setup.yaml
+  - kubernetes/services.yaml
+configMapGenerator:
+  - name: keycloak-realm
+    files: [keycloak/reverde-realm.json]
+  - name: setup-scripts
+    files:
+      - docker/setup-databases.sh
+      - scripts/Configure-RecoverySecurity.cjs
+      - kubernetes/save-clients.cjs
+generatorOptions:
+  disableNameSuffixHash: true
+# For a cluster in the cloud: push the images to a registry and change newName, for example
+# images:
+#   - name: reverde/resource-service
+#     newName: ghcr.io/my-account/reverde-resource-service
+#     newTag: v2.0

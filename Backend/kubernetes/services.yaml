@@ -1,0 +1,872 @@
+# Eureka, the Gateway, the seven microservices and the website. The images are those of docker compose build.
+apiVersion: v1
+kind: Service
+metadata:
+  name: eureka-server
+spec:
+  selector:
+    app: eureka-server
+  ports:
+    - name: http
+      port: 8761
+      targetPort: 8761
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eureka-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: eureka-server
+  template:
+    metadata:
+      labels:
+        app: eureka-server
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: eureka-server
+          image: reverde/eureka-server
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          ports:
+            - name: http
+              containerPort: 8761
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+---
+# With Docker Desktop: http://localhost:18080
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+spec:
+  type: LoadBalancer
+  selector:
+    app: api-gateway
+  ports:
+    - name: http
+      port: 18080
+      targetPort: 18080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761 && nc -z keycloak 8180; do sleep 2; done"]
+      containers:
+        - name: api-gateway
+          image: reverde/api-gateway
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          ports:
+            - name: http
+              containerPort: 18080
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forest-biodiversity-service
+spec:
+  selector:
+    app: forest-biodiversity-service
+  ports:
+    - name: http
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forest-biodiversity-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: forest-biodiversity-service
+  template:
+    metadata:
+      labels:
+        app: forest-biodiversity-service
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until psql -h forest-db -U reverde -d forest_db -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: postgres-password
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761 && nc -z rabbitmq 5672; do sleep 2; done"]
+      containers:
+        - name: forest-biodiversity-service
+          image: reverde/forest-biodiversity-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: FOREST_DB_URL
+              value: "jdbc:postgresql://forest-db:5432/forest_db"
+            - name: FOREST_DB_USER
+              value: "reverde"
+            - name: FOREST_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: postgres-password
+          ports:
+            - name: http
+              containerPort: 8081
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fire-risk-service
+spec:
+  selector:
+    app: fire-risk-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fire-risk-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fire-risk-service
+  template:
+    metadata:
+      labels:
+        app: fire-risk-service
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until psql -h resource-db -U fire_risk -d fire_risk_db -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: fire-risk-password
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761; do sleep 2; done"]
+      containers:
+        - name: fire-risk-service
+          image: reverde/fire-risk-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: DB_URL
+              value: "jdbc:postgresql://resource-db:5432/fire_risk_db"
+            - name: DB_USERNAME
+              value: "fire_risk"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: fire-risk-password
+          ports:
+            - name: http
+              containerPort: 8082
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: incident-service
+spec:
+  selector:
+    app: incident-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: 8083
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: incident-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: incident-service
+  template:
+    metadata:
+      labels:
+        app: incident-service
+    spec:
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 10001
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until psql -h resource-db -U incident_app -d incident_db -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: app-password.txt
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761 && nc -z rabbitmq 5672; do sleep 2; done"]
+      containers:
+        - name: incident-service
+          image: reverde/incident-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: INCIDENT_DB_URL
+              value: "jdbc:postgresql://resource-db:5432/incident_db"
+            - name: INCIDENT_DB_USER
+              value: "incident_app"
+            - name: INCIDENT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: app-password.txt
+            - name: INCIDENT_PHOTOS_DIR
+              value: "/photos"
+          ports:
+            - name: http
+              containerPort: 8083
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: photos
+              mountPath: /photos
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+      volumes:
+        - name: photos
+          persistentVolumeClaim:
+            claimName: incident-photos
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recovery-service
+spec:
+  selector:
+    app: recovery-service
+  ports:
+    - name: http
+      port: 8084
+      targetPort: 8084
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: recovery-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: recovery-service
+  template:
+    metadata:
+      labels:
+        app: recovery-service
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until psql -h resource-db -U recovery_app -d recovery_db -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: recovery-password
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761 && nc -z rabbitmq 5672 && nc -z keycloak 8180; do sleep 2; done"]
+      containers:
+        - name: recovery-service
+          image: reverde/recovery-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: RECOVERY_DB_URL
+              value: "jdbc:postgresql://resource-db:5432/recovery_db"
+            - name: RECOVERY_DB_USERNAME
+              value: "recovery_app"
+            - name: RECOVERY_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: recovery-password
+            - name: SPRING_CONFIG_IMPORT
+              value: "file:/config/.env[.properties]"
+          ports:
+            - name: http
+              containerPort: 8084
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: client
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+      volumes:
+        # Written by the job keycloak-setup. The pod waits until it exists.
+        - name: client
+          secret:
+            secretName: service-clients
+            items:
+              - key: recovery-service.env
+                path: .env
+---
+# Two copies: the Gateway shares the requests, and Kubernetes replaces a copy that stops.
+apiVersion: v1
+kind: Service
+metadata:
+  name: volunteer-service
+spec:
+  selector:
+    app: volunteer-service
+  ports:
+    - name: http
+      port: 8085
+      targetPort: 8085
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: volunteer-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: volunteer-service
+  template:
+    metadata:
+      labels:
+        app: volunteer-service
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until psql -h resource-db -U reverde -d volunteer_db -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: postgres-password
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761 && nc -z rabbitmq 5672 && nc -z keycloak 8180; do sleep 2; done"]
+      containers:
+        - name: volunteer-service
+          image: reverde/volunteer-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: VOLUNTEER_DB_URL
+              value: "jdbc:postgresql://resource-db:5432/volunteer_db"
+            - name: VOLUNTEER_DB_USER
+              value: "reverde"
+            - name: VOLUNTEER_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: postgres-password
+            - name: SPRING_CONFIG_IMPORT
+              value: "file:/config/.env[.properties]"
+          ports:
+            - name: http
+              containerPort: 8085
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: client
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+      volumes:
+        # Written by the job keycloak-setup. The pod waits until it exists.
+        - name: client
+          secret:
+            secretName: service-clients
+            items:
+              - key: volunteer-service.env
+                path: .env
+---
+# Two copies, as volunteer-service. The row lock on the stock is in PostgreSQL, so both copies respect it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: resource-service
+spec:
+  selector:
+    app: resource-service
+  ports:
+    - name: http
+      port: 8086
+      targetPort: 8086
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resource-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: resource-service
+  template:
+    metadata:
+      labels:
+        app: resource-service
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until psql -h resource-db -U reverde -d resource_db -c 'select 1' >/dev/null 2>&1; do sleep 2; done"]
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: postgres-password
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761 && nc -z rabbitmq 5672 && nc -z keycloak 8180; do sleep 2; done"]
+      containers:
+        - name: resource-service
+          image: reverde/resource-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: RESOURCE_DB_URL
+              value: "jdbc:postgresql://resource-db:5432/resource_db"
+            - name: RESOURCE_DB_USER
+              value: "reverde"
+            - name: RESOURCE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: reverde-secrets
+                  key: postgres-password
+            - name: SPRING_CONFIG_IMPORT
+              value: "file:/config/.env[.properties]"
+          ports:
+            - name: http
+              containerPort: 8086
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          volumeMounts:
+            - name: client
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 640Mi
+      volumes:
+        # Written by the job keycloak-setup. The pod waits until it exists.
+        - name: client
+          secret:
+            secretName: service-clients
+            items:
+              - key: resource-service.env
+                path: .env
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-service
+spec:
+  selector:
+    app: analytics-service
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics-service
+  template:
+    metadata:
+      labels:
+        app: analytics-service
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        - name: wait-for-services
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z eureka-server 8761; do sleep 2; done"]
+      containers:
+        - name: analytics-service
+          image: reverde/analytics-service
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: reverde-config
+          env:
+            - name: SERVICE_HOST
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: SERVER_PORT
+              value: "8090"
+          ports:
+            - name: http
+              containerPort: 8090
+          startupProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /hello
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: incident-photos
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+# With Docker Desktop: http://localhost:4200
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+    - port: 4200
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: web
+          image: reverde/web
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
