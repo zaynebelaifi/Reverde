@@ -1,0 +1,16 @@
+{
+  // Ctrl+Shift+B starts ReVerde. The others: Terminal > Run Task.
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "ReVerde: start", "type": "process", "command": "docker", "group": { "kind": "build", "isDefault": true }, "problemMatcher": [],
+      "args": ["compose", "--profile", "web", "--profile", "monitoring", "up", "-d"] },
+    { "label": "ReVerde: status", "type": "process", "command": "docker", "problemMatcher": [],
+      "args": ["compose", "--profile", "web", "--profile", "monitoring", "ps", "--format", "table {{.Service}}\t{{.Status}}"] },
+    { "label": "ReVerde: create demo accounts", "type": "process", "command": "powershell", "problemMatcher": [],
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "Backend/scripts/Add-DemoAccounts.ps1"] },
+    { "label": "Demo: stop recovery-service", "type": "process", "command": "docker", "problemMatcher": [], "args": ["compose", "stop", "recovery-service"] },
+    { "label": "Demo: start recovery-service", "type": "process", "command": "docker", "problemMatcher": [], "args": ["compose", "start", "recovery-service"] },
+    { "label": "ReVerde: stop", "type": "process", "command": "docker", "problemMatcher": [],
+      "args": ["compose", "--profile", "web", "--profile", "monitoring", "stop"] }
+  ]
+}
