@@ -8,3 +8,17 @@ scrape_configs:
         type: A
         port: 9083
         refresh_interval: 5s
+  - job_name: volunteer-service
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: [volunteer-service]
+        type: A
+        port: 9085
+        refresh_interval: 5s
+  - job_name: resource-service
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: [resource-service]
+        type: A
+        port: 9086
+        refresh_interval: 5s
